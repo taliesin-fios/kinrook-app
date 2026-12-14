@@ -1066,11 +1066,20 @@ export type KeyedStore = (typeof KEYED_STORES)[number];
 export async function dbReplaceFamilyData(
   tables: Partial<Record<KeyedStore, unknown[]>>,
   photos: readonly PhotoRecord[] = [],
+  /**
+   * appConfig entries to write in the same transaction - the family's
+   * settings. They used to be written afterwards in transactions of their
+   * own, so a settings write that failed (a full disk, say) reported an
+   * error AFTER the previous family had already been replaced. Keys not
+   * listed here are left alone: device settings such as zoom and the PIN
+   * are not part of a family.
+   */
+  config: Readonly<Record<string, string>> = {},
 ): Promise<void> {
   const db = await getDB();
   // Photos are replaced in the same transaction: the old family's photos are
   // keyed by the old family's instance ids and must not outlive them.
-  const tx = db.transaction([...KEYED_STORES, PHOTO_STORE], 'readwrite');
+  const tx = db.transaction([...KEYED_STORES, PHOTO_STORE, 'appConfig'], 'readwrite');
   const writes: Promise<unknown>[] = [];
   try {
     for (const store of KEYED_STORES) {
@@ -1084,6 +1093,8 @@ export async function dbReplaceFamilyData(
     const photoStore = tx.objectStore(PHOTO_STORE);
     writes.push(photoStore.clear());
     for (const photo of photos) writes.push(photoStore.put(photo));
+    const configStore = tx.objectStore('appConfig');
+    for (const [key, value] of Object.entries(config)) writes.push(configStore.put(value, key));
   } catch (err) {
     // Swallow the already-queued requests' rejections; `err` is the story.
     writes.forEach((p) => p.catch(() => {}));
@@ -1183,6 +1194,43 @@ export async function configSet(key: string, value: string): Promise<void> {
   const tx = db.transaction('appConfig', 'readwrite');
   await tx.store.put(value, key);
   await tx.done;
+}
+
+/** Write several appConfig entries in one transaction: all of them or none. */
+export async function configSetMany(entries: Readonly<Record<string, string>>): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('appConfig', 'readwrite');
+  await Promise.all([
+    ...Object.entries(entries).map(([key, value]) => tx.store.put(value, key)),
+    tx.done,
+  ]);
+}
+
+/**
+ * Read, change and write one appConfig entry as a single transaction.
+ *
+ * A configGet followed by a configSet is two transactions with a gap between
+ * them, and two callers in that gap both read the same old value - the later
+ * write then erases the earlier one. That is how simultaneous allowance
+ * payouts lost records (QA H03). IndexedDB runs overlapping readwrite
+ * transactions one after another, so doing the read inside the writing
+ * transaction closes the gap.
+ *
+ * `update` must be synchronous: awaiting anything other than this
+ * transaction's own requests would let it auto-commit early. Returning null
+ * leaves the entry as it was. Resolves with the value stored afterwards.
+ */
+export async function configUpdate(
+  key: string,
+  update: (current: string | undefined) => string | null,
+): Promise<string | undefined> {
+  const db = await getDB();
+  const tx = db.transaction('appConfig', 'readwrite');
+  const current = (await tx.store.get(key)) as string | undefined;
+  const next = update(current);
+  if (next !== null) await tx.store.put(next, key);
+  await tx.done;
+  return next ?? current;
 }
 
 export async function configDelete(key: string): Promise<void> {

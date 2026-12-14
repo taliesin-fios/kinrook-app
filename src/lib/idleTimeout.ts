@@ -51,7 +51,40 @@ export async function loadIdleTimeoutMinutes(): Promise<number> {
   return VALID.has(parsed) ? parsed : DEFAULT_IDLE_MINUTES;
 }
 
+// ─── Live updates ────────────────────────────────────────────────────────────
+//
+// App used to read the timeout once at boot while Settings kept its own copy,
+// so changing it - Never to 1 min, say - showed the new value on screen while
+// the timer that signs the child out and re-locks Settings ran on the old one
+// until the app restarted (QA H04). Every write now publishes the value it
+// stored, and the running timer subscribes (see useIdleTimeoutMinutes).
+
+type Listener = (minutes: number) => void;
+const listeners = new Set<Listener>();
+
+/** Be told whenever the stored timeout changes. Returns the unsubscribe. */
+export function onIdleTimeoutChange(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function publish(minutes: number): void {
+  for (const listener of listeners) listener(minutes);
+}
+
 export async function saveIdleTimeoutMinutes(minutes: number): Promise<void> {
   const safe = VALID.has(minutes) ? minutes : DEFAULT_IDLE_MINUTES;
   await configSet(IDLE_TIMEOUT_KEY, String(safe));
+  publish(safe);
+}
+
+/**
+ * Re-read the stored timeout and publish it - for writers that bypass
+ * saveIdleTimeoutMinutes, i.e. a backup restore, which writes every family
+ * setting in one transaction.
+ */
+export async function reloadIdleTimeoutMinutes(): Promise<number> {
+  const minutes = await loadIdleTimeoutMinutes();
+  publish(minutes);
+  return minutes;
 }

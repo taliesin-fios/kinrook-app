@@ -45,7 +45,8 @@ import { useIdleTimeout } from './hooks/useIdleTimeout';
 import { useCalendarAutoSync } from './hooks/useCalendarAutoSync';
 import { useDayRollover } from './hooks/useDayRollover';
 import { useServiceWorkerUpdates } from './hooks/useServiceWorkerUpdates';
-import { loadIdleTimeoutMinutes, DEFAULT_IDLE_MINUTES, IDLE_WARN_MS } from './lib/idleTimeout';
+import { loadIdleTimeoutMinutes, IDLE_WARN_MS } from './lib/idleTimeout';
+import { useIdleTimeoutMinutes } from './hooks/useIdleTimeoutMinutes';
 import { getChildSession, isChildSessionExpired, touchChildSession } from './store/familyStore';
 import { TICK_MS } from './lib/gameTime/session';
 import { KinRookLogo } from './components/shared/KinRookLogo';
@@ -57,7 +58,9 @@ export default function App() {
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [bootError, setBootError]   = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
-  const [idleMinutes, setIdleMinutes] = useState(DEFAULT_IDLE_MINUTES);
+  // Follows the setting live - a change in Settings re-arms the running
+  // timer straight away instead of at the next restart (QA H04).
+  const idleMinutes = useIdleTimeoutMinutes();
   const [idleWarning, setIdleWarning] = useState(false);
   // An update that changes the database waits for every other KinRook tab or
   // window to let go of it. Declared before the boot effect so it is in place
@@ -163,7 +166,6 @@ export default function App() {
       void prunePhotos().then(() => maybeAutoBackup());
 
       const minutes = await loadIdleTimeoutMinutes();
-      setIdleMinutes(minutes);
 
       // Expire a session the in-memory timer could never have seen: the tablet
       // was switched off, the tab was closed, or the page was reloaded. Without
@@ -218,6 +220,12 @@ export default function App() {
     setPhase('display');
   }, [lockParent, setActiveChild]);
 
+  // Runs on a child's screen, and on the family screen whenever a parent is
+  // unlocked. Settings opened from the family screen keep the 'display'
+  // phase, so with the timer tied to 'home' alone they never re-locked at
+  // all - although the setting promises exactly that.
+  const idleTimerOn = phase === 'home' || (phase === 'display' && isParentUnlocked);
+
   useIdleTimeout(
     {
       timeoutMs: idleMinutes * 60_000,
@@ -231,7 +239,7 @@ export default function App() {
         touchChildSession();
       },
     },
-    phase === 'home',
+    idleTimerOn,
   );
 
   // Record activity on the normal path too, not only when dismissing a
@@ -249,11 +257,12 @@ export default function App() {
     };
   }, [phase]);
 
-  // The warning belongs to the child screen only - leaving it up after the
-  // phase changes would dim a splash screen nobody is idle on.
+  // The warning belongs to a running timer only - leaving it up after the
+  // timer stops (phase change, parent re-locked) would dim a screen nobody is
+  // idle on.
   useEffect(() => {
-    if (phase !== 'home') setIdleWarning(false);
-  }, [phase]);
+    if (!idleTimerOn) setIdleWarning(false);
+  }, [idleTimerOn]);
 
   // ── Game sessions - keep the clock honest ────────────────────────────────
   //
@@ -370,6 +379,9 @@ export default function App() {
         <FamilyDashboard onSelectChild={handleSelectChild} />
         <EasterEggOverlay />
         <LiveAnnouncer />
+        {idleWarning && (
+          <IdleWarning totalMs={IDLE_WARN_MS} onStay={() => setIdleWarning(false)} />
+        )}
         {oauthError && (
           <div className="fixed bottom-8 left-1/2 -translate-x-1/2 max-w-sm w-full px-4">
             <div className="rounded-2xl bg-red-900/80 border border-red-700 px-5 py-3 text-red-300 text-center text-base">

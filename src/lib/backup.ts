@@ -18,7 +18,7 @@
  * works everywhere.
  */
 import {
-  dbGetAll, dbReplaceFamilyData, configGet, configSet, KEYED_STORES, photoGetAll,
+  dbGetAll, dbReplaceFamilyData, configGet, configSet, configSetMany, KEYED_STORES, photoGetAll,
   type KeyedStore,
 } from '../db/indexedDB';
 import type { CalendarSource, ChoreInstance, PhotoRecord } from '../types';
@@ -175,12 +175,94 @@ export function assertValidBackup(parsed: unknown): BackupPayload {
       (r as { id: string }).id.length > 0
     );
     if (!ok) throw new Error('Not a valid KinRook backup file.');
+    const { label, missing } = ROW_RULES[store];
+    // Two rows with one id would both "restore", and IndexedDB would keep
+    // only the last - a child or a chore history gone with no error (QA H05).
+    if (new Set(rows.map((r) => (r as { id: string }).id)).size !== rows.length) {
+      throw damaged(`two ${label}s have the same ID`);
+    }
+    // A row that is only an id passes the check above but breaks the screens
+    // that read it later (QA M01). Only fields the app reads without a guard
+    // are required, so an older file that lacks a newer optional field still
+    // imports.
+    for (const row of rows) {
+      const field = missing(row as Row);
+      if (field) throw damaged(`a ${label} is missing its ${field}`);
+    }
   }
-  if (p.photos !== undefined && !(Array.isArray(p.photos) && p.photos.every(isBackupPhoto))) {
-    throw new Error('Not a valid KinRook backup file.');
+  if (p.photos !== undefined) {
+    if (!(Array.isArray(p.photos) && p.photos.every(isBackupPhoto))) {
+      throw new Error('Not a valid KinRook backup file.');
+    }
+    if (new Set(p.photos.map((ph) => ph.id)).size !== p.photos.length) {
+      throw damaged('two photos have the same ID');
+    }
   }
   return parsed as BackupPayload;
 }
+
+type Row = Record<string, unknown>;
+
+function damaged(what: string): Error {
+  return new Error(`This backup file is damaged (${what}), so nothing was changed.`);
+}
+
+const isText = (v: unknown): boolean => typeof v === 'string';
+const isNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
+const isTextList = (v: unknown): boolean => Array.isArray(v) && v.every(isText);
+
+/** The first required field `row` lacks, or null. */
+function firstMissing(row: Row, required: Record<string, (v: unknown) => boolean>): string | null {
+  for (const [field, ok] of Object.entries(required)) {
+    if (!ok(row[field])) return field;
+  }
+  return null;
+}
+
+/**
+ * What each table's rows must carry, beyond an id.
+ *
+ * Deliberately the fields the app dereferences unguarded - `chore.assigneeIds
+ * .includes`, a member's role deciding which screen it gets - and nothing
+ * newer. Requiring every field in the type would reject a family's own older
+ * backups, which is worse than the bug this guards against.
+ *
+ * References between tables (an instance's choreId, a redemption's rewardId)
+ * are type-checked but NOT required to resolve: the app already tolerates and
+ * cleans up orphans (releaseOrphanedRequests, photoPrune), and a family's
+ * real history can hold them, so rejecting the file over one would lock
+ * them out of their own backup.
+ */
+const ROW_RULES: Record<KeyedStore, { label: string; missing: (row: Row) => string | null }> = {
+  familyMembers: {
+    label: 'family member',
+    missing: (r) => firstMissing(r, { name: isText, role: (v) => v === 'parent' || v === 'child' }),
+  },
+  calendarSources: { label: 'calendar', missing: (r) => firstMissing(r, { type: isText }) },
+  events: {
+    label: 'calendar event',
+    missing: (r) => firstMissing(r, { title: isText, start: isText, end: isText }),
+  },
+  chores: { label: 'chore', missing: (r) => firstMissing(r, { title: isText, assigneeIds: isTextList }) },
+  choreInstances: {
+    label: 'chore record',
+    missing: (r) => firstMissing(r, { choreId: isText, assigneeId: isText, dueDate: isText, status: isText }),
+  },
+  rewards: { label: 'reward', missing: (r) => firstMissing(r, { title: isText, pointCost: isNum }) },
+  rewardRedemptions: {
+    label: 'reward request',
+    missing: (r) => firstMissing(r, { rewardId: isText, memberId: isText, pointsSpent: isNum, status: isText }),
+  },
+  routines: { label: 'routine', missing: (r) => firstMissing(r, { title: isText }) },
+  gameTimeEntries: {
+    label: 'game time record',
+    missing: (r) => firstMissing(r, { memberId: isText, minutes: isNum }),
+  },
+  gameSessions: {
+    label: 'game session',
+    missing: (r) => firstMissing(r, { memberId: isText, status: isText }),
+  },
+};
 
 /**
  * Wipe the family and write a validated backup in its place.
@@ -220,18 +302,31 @@ function isBackupPhoto(v: unknown): v is BackupPhoto {
  * exactly as the database upgrade moves them, so an old file and a new one
  * end up stored the same way.
  */
-export function splitBackupPhotos(payload: BackupPayload): { photos: PhotoRecord[]; instances: unknown[] | undefined } {
+export function splitBackupPhotos(payload: BackupPayload): {
+  photos: PhotoRecord[];
+  instances: unknown[] | undefined;
+  /** Photos the file carried that could not be read, and were left out. */
+  skipped: number;
+} {
   const photos: PhotoRecord[] = [];
+  const unreadable = new Set<string>();
   for (const p of Array.isArray(payload.photos) ? payload.photos : []) {
     if (!isBackupPhoto(p)) continue;
-    try {
-      photos.push({ id: p.id, mime: p.mime, bytes: base64ToBytes(p.data), createdAt: p.createdAt });
-    } catch { /* an unreadable photo is skipped; the chore history still restores */ }
+    const photo = readBackupPhoto(p);
+    if (photo) photos.push(photo);
+    else unreadable.add(p.id);
   }
   const rows = payload.choreInstances;
-  if (!Array.isArray(rows)) return { photos, instances: undefined };
+  if (!Array.isArray(rows)) return { photos, instances: undefined, skipped: unreadable.size };
   const instances = rows.map((row) => {
     const inst = row as ChoreInstance;
+    // The chore's photo was in the file but could not be read: stop the
+    // record claiming a photo it no longer has (QA M02). Same as exporting
+    // without photos, which clears the flag too.
+    if (inst.hasPhoto && unreadable.has(inst.id)) {
+      const { hasPhoto: _gone, ...rest } = inst;
+      return rest;
+    }
     if (typeof inst.photoDataUrl !== 'string') return row;
     const photo = photoFromDataUrl(inst.id, inst.photoDataUrl, inst.completedAt ?? `${inst.dueDate}T12:00:00.000Z`);
     if (!photo) return row; // left inline; the UI still shows it
@@ -239,26 +334,66 @@ export function splitBackupPhotos(payload: BackupPayload): { photos: PhotoRecord
     const { photoDataUrl: _moved, ...rest } = inst;
     return { ...rest, hasPhoto: true };
   });
-  return { photos, instances };
+  return { photos, instances, skipped: unreadable.size };
 }
 
-export async function restoreBackupPayload(payload: BackupPayload): Promise<void> {
-  // The wipe and every write happen in one transaction, so a file that fails
-  // partway leaves the current family exactly as it was - see
-  // dbReplaceFamilyData. A table absent from an older file (routines before
-  // v2, game time before v3) is simply cleared, which is correct: that family
-  // had none.
+/**
+ * A backup photo as stored bytes, or null when it is not a picture we can
+ * show: bad base64, no bytes at all, or a type that is not an image.
+ */
+function readBackupPhoto(p: BackupPhoto): PhotoRecord | null {
+  if (!/^image\/[a-z0-9.+-]+$/i.test(p.mime)) return null;
+  try {
+    const bytes = base64ToBytes(p.data);
+    if (bytes.byteLength === 0) return null;
+    return { id: p.id, mime: p.mime.toLowerCase(), bytes, createdAt: p.createdAt };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Things a parent should know BEFORE confirming an import of a file that
+ * passed validation - parts of it that will not come across. Empty for a
+ * clean file.
+ */
+export function backupWarnings(payload: BackupPayload): string[] {
+  const warnings: string[] = [];
+  const { skipped } = splitBackupPhotos(payload);
+  if (skipped > 0) {
+    warnings.push(
+      `${skipped} photo${skipped === 1 ? '' : 's'} in this file could not be read and will be left out. ` +
+      'The chores themselves will still be restored.'
+    );
+  }
+  return warnings;
+}
+
+/** What a restore actually did, for the message the parent sees afterwards. */
+export interface RestoreReport {
+  photosRestored: number;
+  photosSkipped: number;
+}
+
+export async function restoreBackupPayload(input: unknown): Promise<RestoreReport> {
+  // Validated here as well as before the confirm prompt, so no caller can
+  // reach the wipe with a file that would lose data quietly.
+  const payload = assertValidBackup(input);
+  // The wipe, every write AND the family's settings happen in one
+  // transaction, so a file that fails partway - or a settings write that
+  // fails at the end (QA H01) - leaves the current family exactly as it was.
+  // See dbReplaceFamilyData. A table absent from an older file (routines
+  // before v2, game time before v3) is simply cleared, which is correct: that
+  // family had none.
   const tables: Partial<Record<KeyedStore, unknown[]>> = {};
   for (const store of KEYED_STORES) {
     const rows = payload[store];
     if (Array.isArray(rows)) tables[store] = rows;
   }
-  const { photos, instances } = splitBackupPhotos(payload);
+  const { photos, instances, skipped } = splitBackupPhotos(payload);
   if (instances) tables.choreInstances = instances;
-  await dbReplaceFamilyData(tables, photos);
-  // Family settings live in appConfig, not one of the tables above, so they
-  // need restoring explicitly before the stores reload.
-  await restoreBackupConfig(payload.config);
+  await dbReplaceFamilyData(tables, photos, backupConfigEntries(payload.config));
+  return { photosRestored: photos.length, photosSkipped: skipped };
 }
 
 /**
@@ -358,18 +493,36 @@ export async function buildBackupPayload(opts: BackupOptions = {}): Promise<Back
 }
 
 /**
- * Re-apply the `config` block of a backup. Family settings live in appConfig
- * rather than one of the exported tables, so without this an import silently
- * reset them to defaults even though the file carried the values. Unknown or
- * missing keys are skipped, so restoring an older backup is safe.
+ * Every family setting a restore writes, as appConfig key -> value.
+ *
+ * ALL of BACKUP_CONFIG_KEYS, always. A setting the file carries as a string
+ * gets that value; one it lacks - an older file, a hand-edited one, a
+ * non-string - gets its documented default. Skipping missing keys, as this
+ * used to, kept the PREVIOUS household's value: restore family B over family
+ * A and B inherited A's allowance payout log and preferences, and carried
+ * them into its own next backup (QA H02). A restore replaces the family's
+ * tables wholesale; its settings are part of the family and follow suit.
+ *
+ * Device-level settings (zoom, PIN) are not in BACKUP_CONFIG_KEYS and are
+ * never touched. Unknown keys in the file are ignored.
+ */
+export function backupConfigEntries(config: unknown): Record<string, string> {
+  const c = config && typeof config === 'object' ? config as Record<string, unknown> : {};
+  const entries: Record<string, string> = {};
+  for (const { payloadKey, configKey, fallback } of BACKUP_CONFIG_KEYS) {
+    const value = c[payloadKey];
+    entries[configKey] = typeof value === 'string' ? value : fallback;
+  }
+  return entries;
+}
+
+/**
+ * Re-apply the `config` block of a backup on its own, in one transaction -
+ * see backupConfigEntries for what is written. restoreBackupPayload does not
+ * call this: it writes the same entries inside the family transaction.
  */
 export async function restoreBackupConfig(config: unknown): Promise<void> {
-  if (!config || typeof config !== 'object') return;
-  const c = config as Record<string, unknown>;
-  for (const { payloadKey, configKey } of BACKUP_CONFIG_KEYS) {
-    const value = c[payloadKey];
-    if (typeof value === 'string') await configSet(configKey, value);
-  }
+  await configSetMany(backupConfigEntries(config));
 }
 
 /** Suggested filename for a backup taken today. */
