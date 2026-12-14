@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KinRook</string>
+    <string name="title_activity_main">KinRook</string>
+    <string name="package_name">com.kinrook.family</string>
+    <string name="custom_url_scheme">com.kinrook.family</string>
+</resources>
