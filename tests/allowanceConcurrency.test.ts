@@ -80,3 +80,35 @@ describe('payOutOwed settles against the stored log, not the screen\'s copy', ()
     expect(await loadPayouts()).toHaveLength(1);
   });
 });
+
+describe('a payout write that fails is reported once, not as a stray error', () => {
+  it('rejects the call and leaves the log as it was, with no unhandled rejection', async () => {
+    await recordPayout('ann', 10, 10);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    // Vitest runs on Node, where unhandled rejections are reported; the test
+    // tsconfig has browser types only, hence the cast.
+    const node = (globalThis as unknown as {
+      process: { on(e: string, f: (r: unknown) => void): void; off(e: string, f: (r: unknown) => void): void };
+    }).process;
+    node.on('unhandledRejection', onUnhandled);
+    const original = IDBObjectStore.prototype.put;
+    // The write is accepted, then the transaction aborts - as a full disk does.
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      const request = original.apply(this, args);
+      const tx = this.transaction;
+      queueMicrotask(() => { try { tx.abort(); } catch { /* already finished */ } });
+      return request;
+    } as typeof original;
+    try {
+      await expect(recordPayout('ben', 10, 10)).rejects.toThrow();
+    } finally {
+      IDBObjectStore.prototype.put = original;
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    node.off('unhandledRejection', onUnhandled);
+
+    expect(unhandled).toEqual([]);
+    expect((await loadPayouts()).map((p) => p.memberId)).toEqual(['ann']);
+  });
+});

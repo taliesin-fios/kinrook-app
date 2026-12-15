@@ -1027,10 +1027,10 @@ export async function dbClear(store: string): Promise<void> {
  * alone: it holds device-level settings (zoom, theme, PIN) that outlive a
  * given family.
  *
- * Reset-to-sample in seeds.ts calls this, and backup import uses
- * dbReplaceFamilyData below, which clears the same KEYED_STORES list - so a
- * store added in a future DB_VERSION cannot be forgotten by either, which is
- * exactly how `routines` came to survive a reset.
+ * Reset-to-sample (seeds.ts) and backup import both use dbReplaceFamilyData
+ * below, which clears the same KEYED_STORES list - so a store added in a
+ * future DB_VERSION cannot be forgotten by either, which is exactly how
+ * `routines` came to survive a reset.
  */
 export async function dbClearFamilyData(): Promise<void> {
   // One transaction over every store rather than a Promise.all of separate
@@ -1192,8 +1192,9 @@ export async function configGet(key: string): Promise<string | undefined> {
 export async function configSet(key: string, value: string): Promise<void> {
   const db = await getDB();
   const tx = db.transaction('appConfig', 'readwrite');
-  await tx.store.put(value, key);
-  await tx.done;
+  // Awaited together: a write that fails rejects both, and awaiting them one
+  // after the other left tx.done's rejection unhandled.
+  await Promise.all([tx.store.put(value, key), tx.done]);
 }
 
 /** Write several appConfig entries in one transaction: all of them or none. */
@@ -1226,10 +1227,14 @@ export async function configUpdate(
 ): Promise<string | undefined> {
   const db = await getDB();
   const tx = db.transaction('appConfig', 'readwrite');
+  // Watched from the start: if anything below fails, tx.done rejects too,
+  // and that second rejection must not surface as an unhandled one.
+  const done = tx.done;
+  done.catch(() => {});
   const current = (await tx.store.get(key)) as string | undefined;
   const next = update(current);
   if (next !== null) await tx.store.put(next, key);
-  await tx.done;
+  await done;
   return next ?? current;
 }
 
