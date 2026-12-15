@@ -558,7 +558,9 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
     await resetDatabase();
     clearChildSession();
     setActiveChild(null);
-    await Promise.all([loadMembers(), loadChores(), loadCalendar()]);
+    // The same full reload an import does: game time, found eggs and this
+    // screen's payout log all belonged to the family that was just replaced.
+    await reloadAfterFamilyReplaced();
     setConfirmReset(false);
     setResetBanner(true);
     setTimeout(() => setResetBanner(false), 3000);
@@ -595,6 +597,32 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
     // A parent who backs up cares about this data: a good moment to ask the
     // browser to keep it too (C23).
     setStoragePersisted(await requestPersistentStorage());
+  }
+
+  /**
+   * Re-read everything held in memory after the family was replaced
+   * underneath it - by an import or by Replace with sample family.
+   */
+  async function reloadAfterFamilyReplaced() {
+    await Promise.all([
+      // This screen's own copies of the settings (QA M03), and the
+      // inactivity timer, which must not keep the previous household's
+      // timeout running.
+      reloadLocalSettings(),
+      reloadIdleTimeoutMinutes(),
+      loadMembers(), loadChores(), loadCalendar(),
+      // Egg prefs live in appConfig too, so the store must re-read them or
+      // the restored family runs on the previous family's settings.
+      useEggStore.getState().load(),
+      // Same reason: the wallet is derived from tables this store holds in
+      // memory, so without a reload the restored family shows the previous
+      // family's minutes.
+      useGameTimeStore.getState().loadAll(),
+      // The restored theme is only a config value until it is applied -
+      // without this the CSS vars keep showing the pre-import theme until
+      // the next full reload.
+      loadAndApplyTheme().then((t) => setThemeId(t.id)),
+    ]);
   }
 
   // ── Import - stage 1: parse file ──────────────────────────────────────────
@@ -646,25 +674,7 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
       // backup.ts, in one transaction; what stays here is the reloading
       // below, which is a React concern and has no business in a DB module.
       const report = await restoreBackupPayload(confirmImport);
-      await Promise.all([
-        // This screen's own copies of the restored settings (QA M03), and the
-        // inactivity timer, which must not keep the previous household's
-        // timeout running.
-        reloadLocalSettings(),
-        reloadIdleTimeoutMinutes(),
-        loadMembers(), loadChores(), loadCalendar(),
-        // Egg prefs live in appConfig too, so the store must re-read them or
-        // the restored family runs on the previous family's settings.
-        useEggStore.getState().load(),
-        // Same reason: the wallet is derived from tables this store holds in
-        // memory, so without a reload the restored family shows the previous
-        // family's minutes.
-        useGameTimeStore.getState().loadAll(),
-        // The restored theme is only a config value until it is applied -
-        // without this the CSS vars keep showing the pre-import theme until
-        // the next full reload.
-        loadAndApplyTheme().then((t) => setThemeId(t.id)),
-      ]);
+      await reloadAfterFamilyReplaced();
       setConfirmImport(null);
       setImportCount((n) => n + 1);
       const parts = [report.photosSkipped > 0
