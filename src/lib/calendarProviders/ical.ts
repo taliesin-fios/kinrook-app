@@ -142,6 +142,23 @@ function relayUrl(): string | undefined {
   return typeof configured === 'string' && configured.length > 0 ? configured : undefined;
 }
 
+/**
+ * The host of the calendar relay this copy of KinRook may send calendar links
+ * to, or undefined when it never will: no relay was built in, or this is the
+ * desktop app, which reads every feed itself. What the calendar editor names
+ * when it tells a parent about the relay (QA M04).
+ */
+export function calendarRelayHost(): string | undefined {
+  if (typeof window !== 'undefined' && window.kinrookICal) return undefined;
+  const relay = relayUrl();
+  if (!relay) return undefined;
+  try {
+    return new URL(relay).host;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Response shape shared by the Electron bridge and the relay. */
 interface FeedResponse {
   ok: boolean;
@@ -212,6 +229,15 @@ export async function fetchICalEvents(
       // Only now, having established the browser genuinely cannot fetch it.
       const relay = relayUrl();
       if (!relay) throw new Error(describeFetchFailure(err));
+      // The parent chose to keep this link off the relay. Honour it, and say
+      // why the calendar is not loading rather than give generic advice.
+      if (source.directOnly) {
+        throw new Error(
+          'This browser cannot read this calendar directly, and it is set to never use ' +
+          'the calendar relay. Allow the relay in this calendar\'s settings, or use the ' +
+          'KinRook desktop app, which reads any calendar itself.'
+        );
+      }
 
       try {
         const resp = await fetchViaRelay(relay, url);

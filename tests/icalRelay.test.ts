@@ -149,3 +149,26 @@ describe('no relay configured', () => {
     expect(webFetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a calendar set to direct-only never reaches the relay (QA M04)', () => {
+  it('fails with a clear reason instead of sending the link to the relay', async () => {
+    vi.stubEnv('VITE_ICAL_RELAY_URL', RELAY);
+    const webFetch = vi.fn().mockImplementation((input: string) => {
+      if (String(input).startsWith(RELAY)) throw new Error('relay must not be contacted');
+      return corsBlocked();
+    });
+    vi.stubGlobal('fetch', webFetch);
+
+    await expect(fetchICalEvents({ ...source, directOnly: true }, ['member-1']))
+      .rejects.toThrow(/set to never use the calendar relay/);
+    expect(webFetch).toHaveBeenCalledTimes(1);
+    expect(String(webFetch.mock.calls[0][0])).toBe(FEED);
+  });
+
+  it('a direct fetch that works is unaffected by the setting', async () => {
+    vi.stubEnv('VITE_ICAL_RELAY_URL', RELAY);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(ICS, { status: 200 })));
+    const events = await fetchICalEvents({ ...source, directOnly: true }, ['member-1']);
+    expect(events.map((e) => e.title)).toEqual(['Soccer practice']);
+  });
+});
