@@ -190,6 +190,8 @@ interface ChoreActions {
   undoInstance: (instId: string, kind: 'done' | 'skip') => Promise<ChoreInstance | null>;
   /** Set a child's note on their finished chore, touching no other field of the stored row. */
   setCompletionNote: (instId: string, note: string) => Promise<void>;
+  /** Mark a finished chore as having a photo, touching no other field of the stored row. */
+  setCompletionPhoto: (instId: string, takenAt: string) => Promise<boolean>;
   addRoutine: (routine: Routine) => Promise<void>;
   updateRoutine: (routine: Routine) => Promise<void>;
   /**
@@ -947,6 +949,14 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         if (settled) {
           set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
         }
+      },
+
+      setCompletionPhoto: async (instId, takenAt) => {
+        const settled = await dbTransitionInstance(instId, (inst) =>
+          inst.status === 'done' ? { ...inst, hasPhoto: true, photoTakenAt: takenAt } : null);
+        if (!settled) return false;
+        set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
+        return true;
       },
 
       /**

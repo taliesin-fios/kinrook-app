@@ -59,3 +59,23 @@ describe('a child\'s note never rewrites the rest of the chore', () => {
     expect(stored?.approvedAt).toBeDefined();
   });
 });
+
+describe('a child\'s photo never rewrites the rest of the chore', () => {
+  it('keeps an approval made while the photo was being saved', async () => {
+    const [inst] = todayOf(A, 'c1');
+    await complete(inst);
+    await S().approveInstance(inst.id, { approvedBy: PARENT });
+    expect(await S().setCompletionPhoto(inst.id, '2026-01-01T00:00:00.000Z')).toBe(true);
+    const stored = await dbGet('choreInstances', inst.id);
+    expect(stored?.hasPhoto).toBe(true);
+    expect(stored?.approvedAt).toBeDefined();
+  });
+
+  it('does not attach a photo to a chore that was undone in the meantime', async () => {
+    const [inst] = todayOf(A, 'c1');
+    await complete(inst);
+    await S().undoInstance(inst.id, 'done');
+    expect(await S().setCompletionPhoto(inst.id, '2026-01-01T00:00:00.000Z')).toBe(false);
+    expect((await dbGet('choreInstances', inst.id))?.hasPhoto).toBeFalsy();
+  });
+});

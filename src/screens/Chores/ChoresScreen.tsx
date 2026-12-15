@@ -18,7 +18,7 @@ import { localDateStr, formatPoints } from '../../lib/utils';
 import { useAgeGroup } from '../../hooks/useAgeGroup';
 import { speak } from '../../lib/speech';
 import { playChime } from '../../lib/sound';
-import { compressImage, savePhotoForInstance } from '../../lib/photo';
+import { compressImage, savePhotoForInstance, removePhotoForInstance } from '../../lib/photo';
 import { describeInstance, anyNeedsApproval, isChoreWork } from '../../lib/choreStatus';
 import { carryOverCutoff, catchUpFloor } from '../../lib/carryOver';
 import { ExtrasSheet } from './ExtrasSheet';
@@ -86,6 +86,7 @@ export function ChoresScreen() {
   const submitFreeform  = useChoreStore((s) => s.submitFreeformExtra);
   const undoInstance    = useChoreStore((s) => s.undoInstance);
   const setCompletionNote = useChoreStore((s) => s.setCompletionNote);
+  const setCompletionPhoto = useChoreStore((s) => s.setCompletionPhoto);
   const isParentUnlocked = useFamilyStore((s) => s.isParentUnlocked);
   const ageGroup       = useAgeGroup();
   const fireEgg        = useEggStore((s) => s.fire);
@@ -125,12 +126,11 @@ export function ChoresScreen() {
     setPhotoSaving(true);
     try {
       const dataUrl = await compressImage(file);
-      const inst = instances.find((i) => i.id === instId);
-      if (inst) {
-        const takenAt = new Date().toISOString();
-        await savePhotoForInstance(inst.id, dataUrl, takenAt);
-        await updateInstance({ ...inst, hasPhoto: true, photoTakenAt: takenAt });
-      }
+      const takenAt = new Date().toISOString();
+      await savePhotoForInstance(instId, dataUrl, takenAt);
+      // Flags the saved chore only; writing the screen's copy back could
+      // erase a grown-up's approval made while the photo was compressing.
+      if (!(await setCompletionPhoto(instId, takenAt))) await removePhotoForInstance(instId);
     } catch {
       // silently ignore - photo is optional
     } finally {
