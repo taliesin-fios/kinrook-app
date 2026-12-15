@@ -18,9 +18,9 @@ import { localDateStr, formatPoints } from '../../lib/utils';
 import { useAgeGroup } from '../../hooks/useAgeGroup';
 import { speak } from '../../lib/speech';
 import { playChime } from '../../lib/sound';
-import { compressImage, savePhotoForInstance, removePhotoForInstance } from '../../lib/photo';
+import { compressImage, savePhotoForInstance } from '../../lib/photo';
 import { describeInstance, anyNeedsApproval, isChoreWork } from '../../lib/choreStatus';
-import { carryOverCutoff, catchUpFloor, unfinishedStatus } from '../../lib/carryOver';
+import { carryOverCutoff, catchUpFloor } from '../../lib/carryOver';
 import { ExtrasSheet } from './ExtrasSheet';
 import { RoutineCard } from '../../components/kids/RoutineCard';
 import { groupByRoutine, sortByRoutineOrder } from '../../lib/routineGrouping';
@@ -84,6 +84,8 @@ export function ChoresScreen() {
   const freeformEnabled = useChoreStore((s) => s.freeformExtrasEnabled);
   const claimBonusChore = useChoreStore((s) => s.claimBonusChore);
   const submitFreeform  = useChoreStore((s) => s.submitFreeformExtra);
+  const undoInstance    = useChoreStore((s) => s.undoInstance);
+  const setCompletionNote = useChoreStore((s) => s.setCompletionNote);
   const isParentUnlocked = useFamilyStore((s) => s.isParentUnlocked);
   const ageGroup       = useAgeGroup();
   const fireEgg        = useEggStore((s) => s.fire);
@@ -345,29 +347,13 @@ export function ChoresScreen() {
   async function handleUndo() {
     if (!undoToast) return;
     clearTimeout(undoToast.timerId);
-    const inst = instances.find((i) => i.id === undoToast.instId);
-    if (inst) {
-      // Same rule for both kinds: a chore from a past day goes back to being
-      // overdue, not pending, or it would silently stop looking late.
-      const prevStatus = unfinishedStatus(inst.dueDate, todayStr);
-      if (undoToast.kind === 'skip') {
-        await updateInstance({ ...inst, status: prevStatus });
-        announce(choreAnnouncement('undo-skip', undoToast.choreName));
-        setNoteSheetOpen(false);
-        setUndoToast(null);
-        return;
-      }
-      // Clear all completion data including any photo taken before the undo
-      await updateInstance({
-        ...inst,
-        status:         prevStatus,
-        completedAt:    undefined,
-        completionNote: undefined,
-        photoDataUrl:   undefined,
-        hasPhoto:       undefined,
-      });
-      await removePhotoForInstance(inst.id);
-      announce(choreAnnouncement('undo-done', undoToast.choreName));
+    // Decided by the store from the saved chore, so an Undo can never
+    // reverse a grown-up's approval that landed inside the undo window. It
+    // clears the completion (photo included) or un-skips; null means there
+    // was nothing it may undo, and the chore simply stays as it is.
+    const undone = await undoInstance(undoToast.instId, undoToast.kind);
+    if (undone) {
+      announce(choreAnnouncement(undoToast.kind === 'skip' ? 'undo-skip' : 'undo-done', undoToast.choreName));
     }
     setNoteSheetOpen(false);
     setUndoToast(null);
@@ -375,10 +361,9 @@ export function ChoresScreen() {
 
   async function handleSaveNote() {
     if (!undoToast) return;
-    const inst = instances.find((i) => i.id === undoToast.instId);
-    if (inst) {
-      await updateInstance({ ...inst, completionNote: noteText.trim() || undefined });
-    }
+    // Changes the note on the saved chore and nothing else: writing the
+    // screen's copy back could erase an approval made in the meantime.
+    await setCompletionNote(undoToast.instId, noteText);
     setNoteSheetOpen(false);
     setUndoToast(null);
   }

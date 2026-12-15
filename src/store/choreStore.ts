@@ -181,6 +181,15 @@ interface ChoreActions {
    * sent back; it goes back to To Do (or overdue, for an earlier day).
    */
   sendBackInstance: (instId: string, opts?: { note?: string; parentId?: string }) => Promise<void>;
+  /**
+   * A child's Undo, decided from the stored row. 'done' takes back a
+   * completion nobody has approved yet; 'skip' un-skips a chore that is
+   * still skipped. Resolves with the updated instance, or null when there
+   * was nothing it may undo.
+   */
+  undoInstance: (instId: string, kind: 'done' | 'skip') => Promise<ChoreInstance | null>;
+  /** Set a child's note on their finished chore, touching no other field of the stored row. */
+  setCompletionNote: (instId: string, note: string) => Promise<void>;
   addRoutine: (routine: Routine) => Promise<void>;
   updateRoutine: (routine: Routine) => Promise<void>;
   /**
@@ -899,6 +908,44 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
           set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
           // The withdrawn attempt's photo goes with it.
           await removePhotoForInstance(settled.id);
+        }
+      },
+
+      undoInstance: async (instId, kind) => {
+        const todayStr = localDateStr();
+        // From the stored row, like approve and send back (deep audit H9).
+        // The screen's copy can be stale: a grown-up may have approved the
+        // chore inside the undo window, from another tab or device, and
+        // undoing it then reversed their decision while keeping approvedAt -
+        // so the child's next tap counted as approved with no new approval.
+        const settled = await dbTransitionInstance(instId, (inst) => {
+          // A chore from a past day goes back to being overdue, not pending,
+          // or it would silently stop looking late.
+          const status = unfinishedStatus(inst.dueDate, todayStr);
+          if (kind === 'skip') {
+            return inst.status === 'dismissed' ? { ...inst, status } : null;
+          }
+          if (inst.status !== 'done' || inst.approvedAt) return null;
+          return {
+            ...inst,
+            status,
+            completedAt:    undefined,
+            completionNote: undefined,
+            photoDataUrl:   undefined,
+            hasPhoto:       undefined,
+          };
+        });
+        if (!settled) return null;
+        set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
+        if (kind === 'done') await removePhotoForInstance(settled.id);
+        return settled;
+      },
+
+      setCompletionNote: async (instId, note) => {
+        const settled = await dbTransitionInstance(instId, (inst) =>
+          inst.status === 'done' ? { ...inst, completionNote: note.trim() || undefined } : null);
+        if (settled) {
+          set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
         }
       },
 
