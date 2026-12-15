@@ -99,7 +99,8 @@ declare global {
   interface Window {
     /** Injected by electron/preload.cjs - absent in a plain browser */
     kinrookBackup?: {
-      save: (json: string) => Promise<string>;
+      /** `label` names the file apart; the main process accepts only 'before-import'. */
+      save: (json: string, label?: string) => Promise<string>;
     };
   }
 }
@@ -526,8 +527,61 @@ export async function restoreBackupConfig(config: unknown): Promise<void> {
 }
 
 /** Suggested filename for a backup taken today. */
-export function backupFilename(): string {
-  return `kinrook-backup-${localDateStr()}.json`;
+export function backupFilename(label?: string): string {
+  return `kinrook-backup-${localDateStr()}${label ? `-${label}` : ''}.json`;
+}
+
+/** Hand a backup to the browser as a file download (the manual Export path). */
+export function downloadBackup(payload: BackupPayload, filename: string): void {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** The label on the safety copy an import takes of the family it replaces. */
+export const SAFETY_COPY_LABEL = 'before-import';
+
+export interface SafetyCopyResult {
+  /** 'device': written by the desktop app; 'download': handed to the browser. */
+  where: 'device' | 'download';
+  /** Whether photo proof made it into the copy. */
+  photos: boolean;
+}
+
+/**
+ * Save a full backup of the family on this device, before an import
+ * replaces it.
+ *
+ * A restore is now all-or-nothing, so a failed import can no longer lose
+ * data - but a SUCCESSFUL import of the wrong file still replaces the family
+ * for good. This copy is the way back from that.
+ *
+ * Desktop writes it silently next to the weekly backups, named apart so the
+ * next weekly backup cannot overwrite it; if the file with photos is refused
+ * (the writer's size cap), it is written without photos and says so.
+ * Everywhere else it is downloaded like a manual export. Throws if it could
+ * not be saved, so the caller can stop the import.
+ */
+export async function saveSafetyCopy(): Promise<SafetyCopyResult> {
+  const payload = await buildBackupPayload();
+  const bridge = window.kinrookBackup;
+  if (!bridge) {
+    downloadBackup(payload, backupFilename(SAFETY_COPY_LABEL));
+    return { where: 'download', photos: true };
+  }
+  try {
+    await bridge.save(JSON.stringify(payload, null, 2), SAFETY_COPY_LABEL);
+    return { where: 'device', photos: true };
+  } catch (err) {
+    if (!Array.isArray(payload.photos) || payload.photos.length === 0) throw err;
+    const slim = await buildBackupPayload({ includePhotos: false });
+    await bridge.save(JSON.stringify(slim, null, 2), SAFETY_COPY_LABEL);
+    return { where: 'device', photos: false };
+  }
 }
 
 /**

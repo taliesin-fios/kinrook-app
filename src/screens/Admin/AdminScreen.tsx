@@ -25,6 +25,7 @@ import { resetDatabase } from '../../db/seeds';
 import { localDateStr, formatPoints, actingParentId } from '../../lib/utils';
 import {
   buildBackupPayload, backupFilename, assertValidBackup, restoreBackupPayload, backupWarnings,
+  downloadBackup, saveSafetyCopy,
   type BackupPayload,
 } from '../../lib/backup';
 import { loadSectionState, saveSectionState, isSectionOpen, loadAdminTab, saveAdminTab, adminTabId, adminPanelId, type AdminTab } from '../../lib/adminSectionState';
@@ -240,6 +241,8 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   const [importError, setImportError]   = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  /** Save the current family before an import replaces it. On by default. */
+  const [safetyCopy, setSafetyCopy] = useState(true);
   /** Bumped after an import, to remount panels that read settings on mount. */
   const [importCount, setImportCount] = useState(0);
   const [confirmImport, setConfirmImport] = useState<BackupPayload | null>(null);
@@ -585,14 +588,7 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   // ── Export ─────────────────────────────────────────────────────────────────
   async function handleExport() {
     const payload = await buildBackupPayload({ includePhotos: exportPhotos });
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href     = url;
-    a.download = backupFilename();
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBackup(payload, backupFilename());
 
     await recordManualBackup();
     setLastBackupAt(await getLastBackupAt());
@@ -628,6 +624,23 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   async function handleImportConfirm() {
     if (!confirmImport || importing) return;
     setImporting(true);
+    // The way back from importing the wrong file: a full copy of the family
+    // this import is about to replace. If it cannot be saved, nothing is
+    // imported and the confirm step stays open, so the parent can decide.
+    let saved: Awaited<ReturnType<typeof saveSafetyCopy>> | null = null;
+    if (safetyCopy && members.length > 0) {
+      try {
+        saved = await saveSafetyCopy();
+      } catch (err) {
+        console.warn('Safety copy before import failed:', err);
+        setImportError(
+          'Could not save a copy of the current family, so nothing was imported. ' +
+          'Free up some space and try again, or untick "Save a copy first" to import anyway.'
+        );
+        setImporting(false);
+        return;
+      }
+    }
     try {
       // The wipe, the table writes and the appConfig restore all happen in
       // backup.ts, in one transaction; what stays here is the reloading
@@ -654,10 +667,16 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
       ]);
       setConfirmImport(null);
       setImportCount((n) => n + 1);
-      setImportSuccess(report.photosSkipped > 0
+      const parts = [report.photosSkipped > 0
         ? `Import complete. Your data is back, except ${report.photosSkipped} photo${report.photosSkipped === 1 ? '' : 's'} that could not be read.`
-        : 'Import complete. Your data is back.');
-      setTimeout(() => setImportSuccess(null), report.photosSkipped > 0 ? 10000 : 4000);
+        : 'Import complete. Your data is back.'];
+      if (saved) {
+        parts.push(saved.where === 'device'
+          ? `The previous family was saved with your backups${saved.photos ? '' : ' (without photos - the file was too large)'}.`
+          : 'The previous family was downloaded as a "before-import" backup file. Keep it until you are sure.');
+      }
+      setImportSuccess(parts.join(' '));
+      setTimeout(() => setImportSuccess(null), parts.length > 1 || report.photosSkipped > 0 ? 10000 : 4000);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Import failed.');
       setConfirmImport(null);
@@ -1688,6 +1707,25 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
               {importWarnings.map((w) => (
                 <p key={w} className="text-amber-200 text-sm" role="note">{w}</p>
               ))}
+              {members.length > 0 && (
+                <label className="flex items-center gap-3 text-base" style={{ minHeight: 48, color: 'var(--th-text-primary)' }}>
+                  <input
+                    type="checkbox"
+                    checked={safetyCopy}
+                    onChange={(e) => setSafetyCopy(e.target.checked)}
+                    disabled={importing}
+                    className="h-6 w-6 flex-shrink-0"
+                  />
+                  <span>
+                    Save a copy first
+                    <span className="block text-sm" style={{ color: 'var(--th-text-secondary)' }}>
+                      {window.kinrookBackup
+                        ? 'Keeps the current family with your backups, in case this is the wrong file.'
+                        : 'Downloads the current family as a backup file, in case this is the wrong file.'}
+                    </span>
+                  </span>
+                </label>
+              )}
               <div className="flex gap-3">
                 <button onClick={() => setConfirmImport(null)} disabled={importing} className="flex-1 rounded-2xl font-semibold active:opacity-70 disabled:opacity-40" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-primary)' }}>Cancel</button>
                 <button onClick={handleImportConfirm} disabled={importing} className="flex-1 rounded-2xl bg-amber-700 text-white font-semibold active:opacity-80 disabled:opacity-40" style={{ minHeight: 64 }}>{importing ? 'Importing…' : 'Import'}</button>

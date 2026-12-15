@@ -15,14 +15,14 @@
  * - M02: an unreadable photo was dropped while its chore kept `hasPhoto`, and
  *   nothing told the parent.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { deleteDB } from 'idb';
 import {
-  assertValidBackup, restoreBackupPayload, buildBackupPayload, backupWarnings,
+  assertValidBackup, restoreBackupPayload, buildBackupPayload, backupWarnings, saveSafetyCopy,
   BACKUP_VERSION, BACKUP_CONFIG_KEYS,
 } from '../src/lib/backup';
 import {
-  dbPut, dbGetAll, configGet, configSet, photoGetAll, __resetDbSingleton,
+  dbPut, dbGetAll, configGet, configSet, photoGetAll, photoPut, __resetDbSingleton,
 } from '../src/db/indexedDB';
 import { ALLOWANCE_PAYOUTS_KEY } from '../src/lib/allowance';
 import { KID_SKIP_KEY, DEFAULT_KID_CAN_SKIP } from '../src/lib/carryOver';
@@ -80,6 +80,33 @@ describe('H01: a restore whose settings write fails changes nothing', () => {
     IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
       if (this.name === 'appConfig') throw new DOMException('Disk full', 'QuotaExceededError');
       return original.apply(this, args);
+    } as typeof original;
+
+    await expect(restoreBackupPayload({
+      version: BACKUP_VERSION,
+      familyMembers: [memberB],
+      config: { kidCanSkipChores: 'false' },
+    })).rejects.toThrow();
+
+    IDBObjectStore.prototype.put = original;
+    expect((await dbGetAll('familyMembers')).map((m) => m.id)).toEqual(['m1']);
+    expect(await configGet(KID_SKIP_KEY)).toBe('true');
+    expect(await configGet(ALLOWANCE_PAYOUTS_KEY)).toBe(payoutA);
+  });
+
+  it('rolls back when the settings write fails LATER, as a real full disk does', async () => {
+    await seedHouseholdA();
+
+    // A quota error rarely throws on put(): the write is accepted and the
+    // transaction is aborted afterwards. Simulate exactly that - let the
+    // settings writes queue, then abort the transaction they belong to.
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      const request = original.apply(this, args);
+      if (this.name === 'appConfig') {
+        const tx = this.transaction;
+        setTimeout(() => { try { tx.abort(); } catch { /* already finished */ } }, 0);
+      }
+      return request;
     } as typeof original;
 
     await expect(restoreBackupPayload({
@@ -254,3 +281,31 @@ describe('M02: unreadable photos are reported and their chores stop claiming a p
   });
 });
 
+
+// ─── Safety copy ──────────────────────────────────────────────────────────────
+
+describe('saveSafetyCopy on desktop', () => {
+  afterEach(() => { delete window.kinrookBackup; });
+
+  it('falls back to a copy without photos when the full one is refused, and says so', async () => {
+    await dbPut('familyMembers', memberB as never);
+    await photoPut({ id: instanceB.id, mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]).buffer, createdAt: '2026-02-02T09:00:00.000Z' });
+    const save = vi.fn()
+      .mockRejectedValueOnce(new Error('Backup is too large'))
+      .mockResolvedValueOnce('/backups/x.json');
+    window.kinrookBackup = { save };
+
+    expect(await saveSafetyCopy()).toEqual({ where: 'device', photos: false });
+    expect(save).toHaveBeenCalledTimes(2);
+    const [json, label] = save.mock.calls[1];
+    expect(label).toBe('before-import');
+    expect(JSON.parse(json).photos).toEqual([]);
+    expect(JSON.parse(json).familyMembers).toHaveLength(1);
+  });
+
+  it('throws when even the slim copy fails, so the import can stop', async () => {
+    await dbPut('familyMembers', memberB as never);
+    window.kinrookBackup = { save: vi.fn().mockRejectedValue(new Error('disk full')) };
+    await expect(saveSafetyCopy()).rejects.toThrow('disk full');
+  });
+});

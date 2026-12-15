@@ -14,9 +14,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('kinrookBackup', {
   /**
    * Persist a backup JSON string to disk (userData/backups).
+   * `label` is optional ('before-import' for the safety copy an import takes);
+   * the main process accepts only labels on its own list.
    * Resolves with the absolute file path written.
    */
-  save: (json) => ipcRenderer.invoke('kinrook:save-backup', json),
+  save: (json, label) => ipcRenderer.invoke('kinrook:save-backup', json, label),
 });
 
 contextBridge.exposeInMainWorld('kinrookICal', {

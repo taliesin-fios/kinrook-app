@@ -86,4 +86,22 @@ describe('auto-backup writer', () => {
       'kinrook-backup-2026-11-22.json', 'unrelated.txt',
     ]);
   });
+
+  it('names the pre-import safety copy apart, so the day\'s weekly backup cannot overwrite it', async () => {
+    const fsp = fakeFs();
+    await writeBackupFile('/b', '{"family":"old"}', { fsp, now: day('2026-12-15'), label: 'before-import' });
+    await writeBackupFile('/b', '{"family":"new"}', { fsp, now: day('2026-12-15') });
+    expect(names(fsp)).toEqual([
+      'kinrook-backup-2026-12-15-before-import.json', 'kinrook-backup-2026-12-15.json',
+    ]);
+    expect(fsp.files.get('/b/kinrook-backup-2026-12-15-before-import.json')).toBe('{"family":"old"}');
+  });
+
+  it('refuses any label not on its list - the renderer is not trusted to name files', async () => {
+    const fsp = fakeFs();
+    for (const label of ['../../evil', 'before-import/../x', '', 'BEFORE-IMPORT', 42]) {
+      await expect(writeBackupFile('/b', '{}', { fsp, label })).rejects.toThrow('Invalid backup label');
+    }
+    expect(names(fsp)).toEqual([]);
+  });
 });
