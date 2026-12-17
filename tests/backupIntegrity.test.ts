@@ -104,7 +104,10 @@ describe('H01: a restore whose settings write fails changes nothing', () => {
       const request = original.apply(this, args);
       if (this.name === 'appConfig') {
         const tx = this.transaction;
-        setTimeout(() => { try { tx.abort(); } catch { /* already finished */ } }, 0);
+        // A microtask, not setTimeout: the abort must land after put() was
+        // accepted but before the transaction can commit. A timer sometimes
+        // fired after the commit, so the test passed or failed by luck.
+        queueMicrotask(() => { try { tx.abort(); } catch { /* already finished */ } });
       }
       return request;
     } as typeof original;
