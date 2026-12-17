@@ -28,7 +28,8 @@ const TMP_MARK = '.tmp-';
  * Labels a caller may add to a file name. A fixed list, not a pattern: the
  * label comes from the renderer, which this module does not trust.
  * 'before-import' is the safety copy taken just before an import replaces
- * the family, named apart so the next weekly backup cannot overwrite it.
+ * the family, named apart (with its time) so neither the next weekly backup
+ * nor a second import the same day can overwrite it.
  */
 const LABELS = new Set(['before-import']);
 
@@ -58,7 +59,11 @@ async function writeBackupFile(dir, json, opts = {}) {
 
   await fsp.mkdir(dir, { recursive: true });
   const stamp = now.toISOString().slice(0, 10); // YYYY-MM-DD
-  const tag = opts.label === undefined ? '' : `-${opts.label}`;
+  // A labelled copy also carries the UTC time (HHMMSSmmm): two imports on one
+  // day must each keep their own safety copy, not overwrite the first.
+  const tag = opts.label === undefined
+    ? ''
+    : `-${now.toISOString().slice(11, 23).replace(/[:.]/g, '')}-${opts.label}`;
   const file = path.join(dir, `${PREFIX}${stamp}${tag}${SUFFIX}`);
   const tmp = `${file}${TMP_MARK}${process.pid}-${now.getTime()}`;
   try {
