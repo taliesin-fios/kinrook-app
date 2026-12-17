@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { savePhotoForInstance, removePhotoForInstance } from '../lib/photo';
 import {
-  dbGetAll, dbPut, dbDelete, dbPutMany, dbPutRoutineWithChores, dbTransitionInstance, dbApplyInstanceChanges, dbApplyGeneration, dbDeleteChoreAndInstances, configGet, configSet,
+  dbGet, dbGetAll, dbPut, dbDelete, dbPutMany, dbPutRoutineWithChores, dbTransitionInstance, dbApplyInstanceChanges, dbApplyGeneration, dbDeleteChoreAndInstances, configGet, configSet,
   dbCreateRedemption, dbTransitionRedemption, dbTransitionRedemptionRow,
 } from '../db/indexedDB';
 import { localDateStr, parseBydays } from '../lib/utils';
@@ -188,6 +188,14 @@ interface ChoreActions {
    * was nothing it may undo.
    */
   undoInstance: (instId: string, kind: 'done' | 'skip') => Promise<ChoreInstance | null>;
+  /**
+   * A child's tap: mark the chore done only if the stored row is still to do
+   * (pending or overdue). Returns the saved row, or null if it was already
+   * settled - done, or dismissed by a grown-up - perhaps in another tab.
+   */
+  completeInstance: (instId: string, completedAt: string) => Promise<ChoreInstance | null>;
+  /** A child's skip, under the same rule as completeInstance. */
+  skipInstance: (instId: string) => Promise<ChoreInstance | null>;
   /** Set a child's note on their finished chore, touching no other field of the stored row. */
   setCompletionNote: (instId: string, note: string) => Promise<void>;
   /** Mark a finished chore as having a photo, touching no other field of the stored row. */
@@ -940,6 +948,36 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         if (!settled) return null;
         set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
         if (kind === 'done') await removePhotoForInstance(settled.id);
+        return settled;
+      },
+
+      completeInstance: async (instId, completedAt) => {
+        const settled = await dbTransitionInstance(instId, (inst) =>
+          inst.status === 'pending' || inst.status === 'overdue'
+            ? { ...inst, status: 'done', completedAt }
+            : null);
+        if (!settled) {
+          // Already settled elsewhere: show what is stored, not the stale copy.
+          const stored = await dbGet('choreInstances', instId);
+          if (stored) set((s) => ({ instances: s.instances.map((i) => (i.id === stored.id ? stored : i)) }));
+          return null;
+        }
+        set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
+        return settled;
+      },
+
+      skipInstance: async (instId) => {
+        const settled = await dbTransitionInstance(instId, (inst) =>
+          inst.status === 'pending' || inst.status === 'overdue'
+            ? { ...inst, status: 'dismissed' }
+            : null);
+        if (!settled) {
+          // Already settled elsewhere: show what is stored, not the stale copy.
+          const stored = await dbGet('choreInstances', instId);
+          if (stored) set((s) => ({ instances: s.instances.map((i) => (i.id === stored.id ? stored : i)) }));
+          return null;
+        }
+        set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
         return settled;
       },
 

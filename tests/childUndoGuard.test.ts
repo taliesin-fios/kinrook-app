@@ -79,3 +79,45 @@ describe('a child\'s photo never rewrites the rest of the chore', () => {
     expect((await dbGet('choreInstances', inst.id))?.hasPhoto).toBeFalsy();
   });
 });
+
+describe('a child\'s tap and skip decide from the stored chore', () => {
+  // There is no cross-tab sync (see tests/audit/concurrency.audit.test.ts),
+  // so a screen can show a chore as still to do after another tab settled it.
+
+  it('a tap on a stale copy does not undo a grown-up\'s dismissal', async () => {
+    const [stale] = todayOf(A, 'c1');
+    await S().updateInstance({ ...stale, status: 'dismissed', parentNote: 'Not needed today' });
+
+    expect(await S().completeInstance(stale.id, new Date().toISOString())).toBeNull();
+    const stored = await dbGet('choreInstances', stale.id);
+    expect(stored?.status).toBe('dismissed');
+    expect(stored?.parentNote).toBe('Not needed today');
+    expect(S().getLedger(A).earned).toBe(0);
+  });
+
+  it('a second tap does not move the completion time', async () => {
+    const [inst] = todayOf(A, 'c1');
+    const first = await S().completeInstance(inst.id, '2026-01-01T09:00:00.000Z');
+    expect(first?.status).toBe('done');
+    expect(await S().completeInstance(inst.id, '2026-01-01T09:00:05.000Z')).toBeNull();
+    expect((await dbGet('choreInstances', inst.id))?.completedAt).toBe('2026-01-01T09:00:00.000Z');
+  });
+
+  it('a skip on a stale copy does not erase a finished, approved chore', async () => {
+    const [stale] = todayOf(A, 'c1');
+    await complete(stale);
+    await S().approveInstance(stale.id, { approvedBy: PARENT });
+
+    expect(await S().skipInstance(stale.id)).toBeNull();
+    const stored = await dbGet('choreInstances', stale.id);
+    expect(stored?.status).toBe('done');
+    expect(stored?.approvedAt).toBeDefined();
+    expect(S().getLedger(A).earned).toBe(10);
+  });
+
+  it('skips a chore that is still to do', async () => {
+    const [inst] = todayOf(A, 'c1');
+    expect((await S().skipInstance(inst.id))?.status).toBe('dismissed');
+    expect((await dbGet('choreInstances', inst.id))?.status).toBe('dismissed');
+  });
+});

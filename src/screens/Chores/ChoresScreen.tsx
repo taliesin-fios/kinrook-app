@@ -76,7 +76,8 @@ export function ChoresScreen() {
   const activeChildId  = useFamilyStore((s) => s.activeChildId);
   const chores         = useChoreStore((s) => s.chores);
   const instances      = useChoreStore((s) => s.instances);
-  const updateInstance = useChoreStore((s) => s.updateInstance);
+  const completeInstance = useChoreStore((s) => s.completeInstance);
+  const skipInstance     = useChoreStore((s) => s.skipInstance);
   const carryOverDays  = useChoreStore((s) => s.carryOverDays);
   const kidCanSkip     = useChoreStore((s) => s.kidCanSkip);
   const routines       = useChoreStore((s) => s.routines);
@@ -275,14 +276,12 @@ export function ChoresScreen() {
       setFlashing((prev) => { const next = new Set(prev); next.delete(inst.id); return next; });
     }, 600);
 
-    // Cancel any existing toast timer
-    if (undoToast) clearTimeout(undoToast.timerId);
-
-    // Mark done immediately
+    // Decided from the stored chore: on a stale screen it may already be done,
+    // or dismissed by a grown-up, and a tap must not overwrite that.
     const now  = new Date();
-    const done = { ...inst, status: 'done' as const, completedAt: now.toISOString() };
+    let done: ChoreInstance | null;
     try {
-      await updateInstance(done);
+      done = await completeInstance(inst.id, now.toISOString());
     } catch (err) {
       // The store writes disk before memory, so the chore is still undone on
       // screen; say so, with a retry, rather than leave the child guessing
@@ -292,6 +291,12 @@ export function ChoresScreen() {
       reportSaveFailure(err, () => handleTap(inst));
       return;
     }
+    if (!done) {
+      setFlashing((prev) => { const next = new Set(prev); next.delete(inst.id); return next; });
+      return;
+    }
+    // Replace any earlier toast only now: a refused tap leaves it running.
+    if (undoToast) clearTimeout(undoToast.timerId);
 
     // Start the undo window (6 s for little mode, 3 s otherwise)
     const chore   = chores.find((c) => c.id === inst.choreId);
@@ -310,7 +315,7 @@ export function ChoresScreen() {
       completed: done,
       // The just-completed instance is still 'pending' in the store snapshot
       // this render closed over, so substitute the updated copy.
-      todayInstances: todayInstances.map((i) => (i.id === done.id ? done : i)),
+      todayInstances: todayInstances.map((i) => (i.id === done.id ? done! : i)),
       recentCompletionsMs: completionTimesRef.current,
       now,
     });
@@ -331,9 +336,9 @@ export function ChoresScreen() {
    * awards what the chore was always worth.
    */
   async function handleSkip(inst: ChoreInstance) {
+    if (!(await skipInstance(inst.id))) return;
     if (undoToast) clearTimeout(undoToast.timerId);
     const chore = chores.find((c) => c.id === inst.choreId);
-    await updateInstance({ ...inst, status: 'dismissed' });
     const timerId = setTimeout(() => { setUndoToast(null); setNoteSheetOpen(false); }, undoDismissMs);
     setUndoToast({
       instId: inst.id,
