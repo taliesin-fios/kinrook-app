@@ -85,6 +85,20 @@ export function PinGate({ initialMode = 'verify', onUnlock, onPinChanged, onCanc
     shakeTimer.current = setTimeout(() => setShake(false), 500);
   }, []);
 
+  /**
+   * Re-read the stored lock right before checking a guess. The lock is set
+   * by whichever pad saw the failures, so a pad that opened before then -
+   * in another tab or window - must not go on checking guesses on the
+   * strength of the state it read when it opened. Returns true when locked.
+   */
+  const lockedNow = useCallback(async (): Promise<boolean> => {
+    const remaining = await pinLockRemainingMs();
+    if (remaining <= 0) return false;
+    setLockedMs(remaining);
+    setPin('');
+    return true;
+  }, []);
+
   /** Count a wrong guess; returns the message to show. */
   const fail = useCallback(async (wrongMsg: string) => {
     const delay = await recordPinFailure();
@@ -122,6 +136,7 @@ export function PinGate({ initialMode = 'verify', onUnlock, onPinChanged, onCanc
 
       try {
         if (mode === 'verify') {
+          if (await lockedNow()) return;
           const ok = await verifyPin(next);
           if (ok) {
             await clearPinFailures();
@@ -161,7 +176,7 @@ export function PinGate({ initialMode = 'verify', onUnlock, onPinChanged, onCanc
         triggerError(err instanceof Error ? err.message : 'PIN check failed. Try again.');
       }
     },
-    [pin, mode, firstPin, locked, unlockParent, onUnlock, triggerError, fail]
+    [pin, mode, firstPin, locked, unlockParent, onUnlock, triggerError, fail, lockedNow]
   );
 
   // Physical keyboard: digits and Backspace, never Escape (a keypress should
@@ -181,6 +196,7 @@ export function PinGate({ initialMode = 'verify', onUnlock, onPinChanged, onCanc
   async function submitRecovery() {
     if (locked || !recoveryInput.trim()) return;
     try {
+      if (await lockedNow()) return;
       if (await checkRecoveryCode(recoveryInput)) {
         await clearPinFailures();
         setRecoveryInput('');

@@ -62,9 +62,10 @@ describe('C24 - a chore tap that does not save', () => {
   });
 
   it('tells the child it did not save, leaves the chore undone, and Try again saves it', async () => {
-    const realUpdate = S().updateInstance;
-    const failing = vi.fn().mockRejectedValueOnce(quotaError()).mockImplementation(realUpdate);
-    useChoreStore.setState({ updateInstance: failing });
+    // A tap saves through completeInstance (it decides from the stored chore).
+    const realComplete = S().completeInstance;
+    const failing = vi.fn().mockRejectedValueOnce(quotaError()).mockImplementation(realComplete);
+    useChoreStore.setState({ completeInstance: failing });
 
     render(<><ChoresScreen /><SaveFailureToast /></>);
     fireEvent.click(screen.getByRole('button', { name: /Wash dishes - pending/ }));

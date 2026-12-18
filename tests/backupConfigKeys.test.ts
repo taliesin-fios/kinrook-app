@@ -60,13 +60,16 @@ describe('backup config round-trip', () => {
     }
   });
 
-  it('skips unknown and non-string entries rather than throwing, so an older or hand-edited backup still imports', async () => {
+  it('ignores unknown and non-string entries rather than throwing, so an older or hand-edited backup still imports', async () => {
     await expect(
       restoreBackupConfig({ somethingFromTheFuture: 'x', requireApprovalDefault: 42 })
     ).resolves.toBeUndefined();
-    // The bogus number must not have been written through.
+    // The bogus number must not have been written through. The documented
+    // default is written in its place - a restore never keeps the previous
+    // household's value for a setting the file does not carry (QA H02).
     const approvalKey = BACKUP_CONFIG_KEYS.find((k) => k.payloadKey === 'requireApprovalDefault')!;
-    expect(await configGet(approvalKey.configKey)).toBeUndefined();
+    expect(await configGet(approvalKey.configKey)).toBe(approvalKey.fallback);
+    expect(await configGet('somethingFromTheFuture')).toBeUndefined();
   });
 
   it('tolerates a missing or malformed config block', async () => {

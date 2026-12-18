@@ -14,7 +14,7 @@ import { useFamilyStore } from '../../store/familyStore';
 import { connectGoogle, googleUnavailableReason, isGoogleConnected as hasGoogleConnection } from '../../lib/calendarProviders/google';
 import type { CalendarSource, CalendarSourceType } from '../../types';
 import { generateId } from '../../lib/utils';
-import { validateFeedUrl, normalizeFeedUrl } from '../../lib/calendarProviders/ical';
+import { validateFeedUrl, normalizeFeedUrl, calendarRelayHost } from '../../lib/calendarProviders/ical';
 
 interface Props {
   source: CalendarSource | null;
@@ -44,6 +44,11 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
   const [ownerId, setOwnerId] = useState(source?.ownerId ?? defaultOwner);
   const [label, setLabel]     = useState(source?.label   ?? '');
   const [url, setUrl]         = useState(source?.url     ?? '');
+  const [directOnly, setDirectOnly] = useState(source?.directOnly === true);
+  // Set only in a web build that was given a relay. The desktop app reads
+  // every feed itself, so there is nothing to disclose there.
+  const relayHost = calendarRelayHost();
+  const isDesktop = typeof window !== 'undefined' && !!window.kinrookICal;
 
   const [error, setError]     = useState('');
   const [saving, setSaving]   = useState(false);
@@ -80,6 +85,7 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
         label:   label.trim(),
         url:     type === 'ical' ? url.trim() : undefined,
         tokenJson: source?.tokenJson,
+        directOnly: type === 'ical' && directOnly ? true : undefined,
       };
       await onSave(saved);
     } catch (e) {
@@ -240,10 +246,47 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
               "iCal" or "Add to calendar" on their calendar page. For a Google calendar,
               use Google Calendar → Settings → your calendar → "Secret address in iCal format".
               webcal:// URLs are also supported.
-              Most calendar subscriptions - Apple iCloud and Google Calendar included -
-              only sync in the KinRook desktop app, because those providers block web
-              browsers from reading the feed.
+              {!isDesktop && !relayHost && (
+                <>
+                  {' '}Most calendar subscriptions - Apple iCloud and Google Calendar included -
+                  only sync in the KinRook desktop app, because those providers block web
+                  browsers from reading the feed.
+                </>
+              )}
             </p>
+            {relayHost && (
+              // QA M04: the README explained the relay; the screen where a
+              // parent pastes a secret calendar link did not.
+              <div
+                className="flex flex-col gap-2 rounded-2xl px-4 py-3"
+                style={{ backgroundColor: 'var(--th-bg-surface)' }}
+                role="note"
+                aria-label="About the calendar relay"
+              >
+                <p className="text-sm" style={{ color: 'var(--th-text-secondary)' }}>
+                  <strong>About the calendar relay.</strong> Some providers, Apple iCloud and Google
+                  Calendar included, block web browsers from reading their calendars. When that
+                  happens, this copy of KinRook sends the link to its calendar relay
+                  at <strong>{relayHost}</strong>, run by whoever hosts this copy of KinRook. The relay
+                  downloads the calendar and passes it straight back; it does not keep the link or the
+                  calendar. A calendar link works like a password to that calendar.
+                </p>
+                <label className="flex items-center gap-3 text-sm" style={{ minHeight: 48, color: 'var(--th-text-primary)' }}>
+                  <input
+                    type="checkbox"
+                    checked={directOnly}
+                    onChange={(e) => setDirectOnly(e.target.checked)}
+                    className="h-6 w-6 flex-shrink-0"
+                  />
+                  <span>
+                    Never send this link through the relay
+                    <span className="block" style={{ color: 'var(--th-text-muted)' }}>
+                      Calendars that block browsers will then only sync in the KinRook desktop app.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
         )}
 

@@ -15,7 +15,7 @@
  * volume (at most a handful of records per family per month) is well within
  * what a key-value entry handles and this avoids a DB version bump.
  */
-import { configGet, configSet } from '../db/indexedDB';
+import { configGet, configSet, configUpdate } from '../db/indexedDB';
 
 export const ALLOWANCE_ENABLED_KEY        = 'allowanceEnabled';
 export const ALLOWANCE_POINTS_PER_UNIT_KEY = 'allowancePointsPerUnit';
@@ -94,9 +94,14 @@ export function pointsOwed(earnedPoints: number, payouts: AllowancePayout[], mem
 }
 
 // ─── Payout log ─────────────────────────────────────────────────────────────
+//
+// Every change to the log goes through configUpdate, which reads and writes
+// it in ONE transaction. The previous read-then-write shape lost records when
+// two payouts overlapped - pay two children in quick succession and both
+// calls read the same starting log, so the later write erased the earlier
+// payout and that child showed as owed again (QA H03).
 
-export async function loadPayouts(): Promise<AllowancePayout[]> {
-  const saved = await configGet(ALLOWANCE_PAYOUTS_KEY);
+function parsePayouts(saved: string | undefined): AllowancePayout[] {
   if (!saved) return [];
   try {
     const parsed = JSON.parse(saved);
@@ -106,8 +111,18 @@ export async function loadPayouts(): Promise<AllowancePayout[]> {
   }
 }
 
-async function savePayouts(payouts: AllowancePayout[]): Promise<void> {
-  await configSet(ALLOWANCE_PAYOUTS_KEY, JSON.stringify(payouts));
+function newPayout(memberId: string, points: number, pointsPerUnit: number): AllowancePayout {
+  return {
+    id: `payout-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    memberId,
+    points,
+    amount: pointsToMoney(points, pointsPerUnit),
+    paidAt: new Date().toISOString(),
+  };
+}
+
+export async function loadPayouts(): Promise<AllowancePayout[]> {
+  return parsePayouts(await configGet(ALLOWANCE_PAYOUTS_KEY));
 }
 
 /**
@@ -117,26 +132,49 @@ async function savePayouts(payouts: AllowancePayout[]): Promise<void> {
  * to know about the allowance module's own appConfig key otherwise.
  */
 export async function removeMemberPayouts(memberId: string): Promise<void> {
-  const payouts = await loadPayouts();
-  const remaining = payouts.filter((p) => p.memberId !== memberId);
-  if (remaining.length !== payouts.length) await savePayouts(remaining);
+  await configUpdate(ALLOWANCE_PAYOUTS_KEY, (saved) => {
+    const payouts = parsePayouts(saved);
+    const remaining = payouts.filter((p) => p.memberId !== memberId);
+    return remaining.length === payouts.length ? null : JSON.stringify(remaining);
+  });
 }
 
-/** Record a payout settling `points` for `memberId`, returning the updated log. */
+/** Record a payout settling exactly `points` for `memberId`, returning the updated log. */
 export async function recordPayout(
   memberId: string,
   points: number,
   pointsPerUnit: number
 ): Promise<AllowancePayout[]> {
-  const payouts = await loadPayouts();
-  const entry: AllowancePayout = {
-    id: `payout-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    memberId,
-    points,
-    amount: pointsToMoney(points, pointsPerUnit),
-    paidAt: new Date().toISOString(),
-  };
-  const updated = [...payouts, entry];
-  await savePayouts(updated);
-  return updated;
+  const entry = newPayout(memberId, points, pointsPerUnit);
+  const stored = await configUpdate(ALLOWANCE_PAYOUTS_KEY, (saved) =>
+    JSON.stringify([...parsePayouts(saved), entry]));
+  return parsePayouts(stored);
+}
+
+/**
+ * Settle everything `memberId` is still owed - what the "Mark as paid" button
+ * means.
+ *
+ * The owed amount is worked out from the STORED log inside the same
+ * transaction that appends to it, never from a copy the screen is holding.
+ * So a double-tap, or a second tap before the first save lands,
+ * finds nothing left owing and records nothing, instead of logging the full
+ * amount twice and silently swallowing the child's next earnings.
+ *
+ * `recorded` is the new payout, or null when nothing was owed.
+ */
+export async function payOutOwed(
+  memberId: string,
+  earnedPoints: number,
+  pointsPerUnit: number,
+): Promise<{ recorded: AllowancePayout | null; payouts: AllowancePayout[] }> {
+  let recorded: AllowancePayout | null = null;
+  const stored = await configUpdate(ALLOWANCE_PAYOUTS_KEY, (saved) => {
+    const payouts = parsePayouts(saved);
+    const owed = pointsOwed(earnedPoints, payouts, memberId);
+    if (owed <= 0) return null;
+    recorded = newPayout(memberId, owed, pointsPerUnit);
+    return JSON.stringify([...payouts, recorded]);
+  });
+  return { recorded, payouts: parsePayouts(stored) };
 }

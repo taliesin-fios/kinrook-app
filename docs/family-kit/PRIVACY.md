@@ -25,7 +25,7 @@ The PIN keeps children out of the parent settings on a shared screen. It is a ch
 ## When KinRook uses the internet
 
 - **Loading the app (web version).** The app is served from Cloudflare Pages. Like any website host, Cloudflare receives standard request information, such as your IP address, when the page loads. KinRook adds no tracking of its own.
-- **Calendar links (iCal) you add.** KinRook downloads the calendar from the address you gave it. Some copies of KinRook pass these downloads through a small KinRook relay so browsers can read them. The relay passes the calendar straight back to your device and does not log or store the address or the calendar.
+- **Calendar links (iCal) you add.** KinRook downloads the calendar from the address you gave it. Some copies of KinRook pass these downloads through a small KinRook relay so browsers can read them. The relay passes the calendar straight back to your device and does not log or store the address or the calendar. The app says so when you add a calendar link, and you can tick **Never send this link through the relay** for any calendar you would rather keep off it. The desktop app never uses the relay.
 - **Google Calendar, if you connect it.** You sign in on Google's own page. A small KinRook sign-in service completes the connection. It stores nothing: your sign-in key is locked, returned to your device and kept there. After that, KinRook reads your calendar directly from Google, and can only read, never change it. Google Calendar is limited for now (see the getting-started guide).
 
 The app loads no outside scripts, fonts, ads, analytics or tracking.

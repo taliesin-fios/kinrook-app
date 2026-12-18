@@ -5,7 +5,7 @@
  * Security & Privacy · Data & Advanced
  */
 import { ProofPhoto } from '../../components/shared/ProofPhoto';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type { FamilyMember, Chore, Reward, CalendarSource, Event, Routine, ChoreInstance } from '../../types';
 import { caregiverLabelOf } from '../../types';
 import { useFamilyStore, clearChildSession } from '../../store/familyStore';
@@ -24,15 +24,17 @@ import { eraseAllDeviceData, isEraseConfirmed, ERASE_CONFIRM_WORD } from '../../
 import { resetDatabase } from '../../db/seeds';
 import { localDateStr, formatPoints, actingParentId } from '../../lib/utils';
 import {
-  buildBackupPayload, backupFilename, assertValidBackup, restoreBackupPayload,
+  buildBackupPayload, backupFilename, assertValidBackup, restoreBackupPayload, backupWarnings,
+  downloadBackup, saveSafetyCopy,
   type BackupPayload,
 } from '../../lib/backup';
 import { loadSectionState, saveSectionState, isSectionOpen, loadAdminTab, saveAdminTab, adminTabId, adminPanelId, type AdminTab } from '../../lib/adminSectionState';
 import { ParentAreaTabs } from '../../components/settings/ParentAreaTabs';
 import {
-  IDLE_TIMEOUT_OPTIONS, DEFAULT_IDLE_MINUTES,
-  loadIdleTimeoutMinutes, saveIdleTimeoutMinutes,
+  IDLE_TIMEOUT_OPTIONS,
+  saveIdleTimeoutMinutes, reloadIdleTimeoutMinutes,
 } from '../../lib/idleTimeout';
+import { useIdleTimeoutMinutes } from '../../hooks/useIdleTimeoutMinutes';
 import { CARRY_OVER_OPTIONS, carryOverCutoff } from '../../lib/carryOver';
 import { visibleChores } from '../../store/choreStore';
 import { PENALTY_REASON_MAX } from '../../lib/penaltyPrefs';
@@ -48,7 +50,7 @@ import {
   loadAllowanceEnabled, saveAllowanceEnabled,
   loadPointsPerUnit, savePointsPerUnit,
   loadCurrencySymbol, saveCurrencySymbol,
-  loadPayouts, recordPayout,
+  loadPayouts, payOutOwed,
   pointsOwed, pointsToMoney, formatMoney,
   DEFAULT_POINTS_PER_UNIT, DEFAULT_CURRENCY_SYMBOL,
   type AllowancePayout,
@@ -177,7 +179,9 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   // Which of the four parent areas is showing (Checkpoint 2), remembered per device.
   const [tab, setTabState] = useState<AdminTab>(loadAdminTab);
   const setTab = (next: AdminTab) => { setTabState(next); saveAdminTab(next); };
-  const [idleMinutes, setIdleMinutes] = useState(DEFAULT_IDLE_MINUTES);
+  // The same live value the running timer uses, so what this screen shows
+  // and what the timer does cannot disagree (QA H04).
+  const idleMinutes = useIdleTimeoutMinutes();
   const [editingRoutine, setEditingRoutine] = useState<Routine | 'new' | null>(null);
   const [confirmDeleteRoutineId, setConfirmDeleteRoutineId] = useState<string | null>(null);
   /** Which child a deduction is being written for, if any. */
@@ -235,8 +239,15 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
 
   // ── Export / Import ────────────────────────────────────────────────────────
   const [importError, setImportError]   = useState<string | null>(null);
-  const [importSuccess, setImportSuccess] = useState(false);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  /** Save the current family before an import replaces it. On by default. */
+  const [safetyCopy, setSafetyCopy] = useState(true);
+  /** Bumped after an import, to remount panels that read settings on mount. */
+  const [importCount, setImportCount] = useState(0);
   const [confirmImport, setConfirmImport] = useState<BackupPayload | null>(null);
+  /** Worked out once when the file is read: it decodes every photo. */
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
   // How old the last backup is, and whether the browser promised to keep the
   // data (C23). Read once on open; an export updates both.
   const [lastBackupAt, setLastBackupAt] = useState<string | undefined>();
@@ -276,17 +287,26 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   // ── Refs ───────────────────────────────────────────────────────────────────
   const approvalSectionRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    loadAndApplyZoom().then(setZoom);
-    loadIdleTimeoutMinutes().then(setIdleMinutes);
-    loadCalendarPosition().then(setCalendarPos);
-    loadNotificationsEnabled().then(setNotifsEnabled);
-    loadAllowanceEnabled().then(setAllowanceEnabled);
-    loadPointsPerUnit().then(setPointsPerUnit);
-    loadCurrencySymbol().then(setCurrencySymbol);
-    loadPayouts().then(setPayouts);
-    loadLeaderboardEnabled().then(setLeaderboardEnabled);
+  /**
+   * Read every setting this screen holds in local state. Run on open, and
+   * again after a backup import - which rewrites all of them underneath this
+   * screen, so without the second read it kept showing the previous
+   * household's allowance, payouts and preferences (QA M03).
+   */
+  const reloadLocalSettings = useCallback(async () => {
+    await Promise.all([
+      loadAndApplyZoom().then(setZoom),
+      loadCalendarPosition().then(setCalendarPos),
+      loadNotificationsEnabled().then(setNotifsEnabled),
+      loadAllowanceEnabled().then(setAllowanceEnabled),
+      loadPointsPerUnit().then(setPointsPerUnit),
+      loadCurrencySymbol().then(setCurrencySymbol),
+      loadPayouts().then(setPayouts),
+      loadLeaderboardEnabled().then(setLeaderboardEnabled),
+    ]);
   }, []);
+
+  useEffect(() => { void reloadLocalSettings(); }, [reloadLocalSettings]);
 
   async function handleAllowanceEnabledChange(enabled: boolean) {
     setAllowanceEnabled(enabled);
@@ -303,10 +323,21 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
     await saveCurrencySymbol(symbol);
   }
 
-  async function handleMarkPaidOut(memberId: string, points: number) {
-    if (points <= 0) return;
-    const updated = await recordPayout(memberId, points, pointsPerUnit);
-    setPayouts(updated);
+  // Children whose payout is being saved. The button is disabled meanwhile,
+  // and payOutOwed works the amount out from the stored log in the same
+  // transaction it writes, so even a tap that slips through cannot pay twice
+  // (QA H03).
+  const [payingOut, setPayingOut] = useState<ReadonlySet<string>>(new Set());
+
+  async function handleMarkPaidOut(memberId: string, earnedPoints: number) {
+    if (payingOut.has(memberId)) return;
+    setPayingOut((s) => new Set(s).add(memberId));
+    try {
+      const { payouts: updated } = await payOutOwed(memberId, earnedPoints, pointsPerUnit);
+      setPayouts(updated);
+    } finally {
+      setPayingOut((s) => { const next = new Set(s); next.delete(memberId); return next; });
+    }
   }
 
   async function handleEggsChange(enabled: boolean) {
@@ -314,7 +345,8 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   }
 
   async function handleIdleMinutesChange(minutes: number) {
-    setIdleMinutes(minutes);
+    // Publishes to every subscriber, this screen's value and the running
+    // timer alike.
     await saveIdleTimeoutMinutes(minutes);
   }
 
@@ -526,7 +558,9 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
     await resetDatabase();
     clearChildSession();
     setActiveChild(null);
-    await Promise.all([loadMembers(), loadChores(), loadCalendar()]);
+    // The same full reload an import does: game time, found eggs and this
+    // screen's payout log all belonged to the family that was just replaced.
+    await reloadAfterFamilyReplaced();
     setConfirmReset(false);
     setResetBanner(true);
     setTimeout(() => setResetBanner(false), 3000);
@@ -556,20 +590,39 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   // ── Export ─────────────────────────────────────────────────────────────────
   async function handleExport() {
     const payload = await buildBackupPayload({ includePhotos: exportPhotos });
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href     = url;
-    a.download = backupFilename();
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBackup(payload, backupFilename());
 
     await recordManualBackup();
     setLastBackupAt(await getLastBackupAt());
     // A parent who backs up cares about this data: a good moment to ask the
     // browser to keep it too (C23).
     setStoragePersisted(await requestPersistentStorage());
+  }
+
+  /**
+   * Re-read everything held in memory after the family was replaced
+   * underneath it - by an import or by Replace with sample family.
+   */
+  async function reloadAfterFamilyReplaced() {
+    await Promise.all([
+      // This screen's own copies of the settings (QA M03), and the
+      // inactivity timer, which must not keep the previous household's
+      // timeout running.
+      reloadLocalSettings(),
+      reloadIdleTimeoutMinutes(),
+      loadMembers(), loadChores(), loadCalendar(),
+      // Egg prefs live in appConfig too, so the store must re-read them or
+      // the restored family runs on the previous family's settings.
+      useEggStore.getState().load(),
+      // Same reason: the wallet is derived from tables this store holds in
+      // memory, so without a reload the restored family shows the previous
+      // family's minutes.
+      useGameTimeStore.getState().loadAll(),
+      // The restored theme is only a config value until it is applied -
+      // without this the CSS vars keep showing the pre-import theme until
+      // the next full reload.
+      loadAndApplyTheme().then((t) => setThemeId(t.id)),
+    ]);
   }
 
   // ── Import - stage 1: parse file ──────────────────────────────────────────
@@ -583,7 +636,9 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
         // Validation lives in backup.ts next to the version the writer
         // stamps, so the two cannot drift the way they did when this check
         // was inline here and rejected every file the app produced.
-        setConfirmImport(assertValidBackup(JSON.parse(ev.target?.result as string)));
+        const payload = assertValidBackup(JSON.parse(ev.target?.result as string));
+        setImportWarnings(backupWarnings(payload));
+        setConfirmImport(payload);
       } catch (err) {
         setImportError(err instanceof Error ? err.message : 'Could not read file.');
       }
@@ -595,32 +650,48 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
 
   // ── Import - stage 2: write to DB ─────────────────────────────────────────
   async function handleImportConfirm() {
-    if (!confirmImport) return;
+    if (!confirmImport || importing) return;
+    setImporting(true);
+    // The way back from importing the wrong file: a full copy of the family
+    // this import is about to replace. If it cannot be saved, nothing is
+    // imported and the confirm step stays open, so the parent can decide.
+    let saved: Awaited<ReturnType<typeof saveSafetyCopy>> | null = null;
+    if (safetyCopy && members.length > 0) {
+      try {
+        saved = await saveSafetyCopy();
+      } catch (err) {
+        console.warn('Safety copy before import failed:', err);
+        setImportError(
+          'Could not save a copy of the current family, so nothing was imported. ' +
+          'Free up some space and try again, or untick "Save a copy first" to import anyway.'
+        );
+        setImporting(false);
+        return;
+      }
+    }
     try {
       // The wipe, the table writes and the appConfig restore all happen in
-      // backup.ts; what stays here is the zustand reloading below, which is a
-      // React concern and has no business in a DB module.
-      await restoreBackupPayload(confirmImport);
-      await Promise.all([
-        loadMembers(), loadChores(), loadCalendar(),
-        // Egg prefs live in appConfig too, so the store must re-read them or
-        // the restored family runs on the previous family's settings.
-        useEggStore.getState().load(),
-        // Same reason: the wallet is derived from tables this store holds in
-        // memory, so without a reload the restored family shows the previous
-        // family's minutes.
-        useGameTimeStore.getState().loadAll(),
-        // The restored theme is only a config value until it is applied -
-        // without this the CSS vars keep showing the pre-import theme until
-        // the next full reload.
-        loadAndApplyTheme().then((t) => setThemeId(t.id)),
-      ]);
+      // backup.ts, in one transaction; what stays here is the reloading
+      // below, which is a React concern and has no business in a DB module.
+      const report = await restoreBackupPayload(confirmImport);
+      await reloadAfterFamilyReplaced();
       setConfirmImport(null);
-      setImportSuccess(true);
-      setTimeout(() => setImportSuccess(false), 4000);
+      setImportCount((n) => n + 1);
+      const parts = [report.photosSkipped > 0
+        ? `Import complete. Your data is back, except ${report.photosSkipped} photo${report.photosSkipped === 1 ? '' : 's'} that could not be read.`
+        : 'Import complete. Your data is back.'];
+      if (saved) {
+        parts.push(saved.where === 'device'
+          ? `The previous family was saved with your backups${saved.photos ? '' : ' (without photos - the file was too large)'}.`
+          : 'The previous family was downloaded as a "before-import" backup file. Keep it until you are sure.');
+      }
+      setImportSuccess(parts.join(' '));
+      setTimeout(() => setImportSuccess(null), parts.length > 1 || report.photosSkipped > 0 ? 10000 : 4000);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Import failed.');
       setConfirmImport(null);
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -1317,8 +1388,8 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
                         </p>
                       </div>
                       <button
-                        onClick={() => handleMarkPaidOut(child.id, owedPoints)}
-                        disabled={owedPoints === 0}
+                        onClick={() => handleMarkPaidOut(child.id, earned)}
+                        disabled={owedPoints === 0 || payingOut.has(child.id)}
                         className="flex-shrink-0 rounded-xl px-4 font-semibold text-sm active:opacity-70 disabled:opacity-40"
                         style={{ minHeight: 48, backgroundColor: 'var(--th-accent)', color: '#fff' }}
                       >
@@ -1631,7 +1702,7 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
           />
 
           {/* Import */}
-          {importSuccess && <Banner text="Import complete. Your data is back." green />}
+          {importSuccess && <Banner text={importSuccess} green />}
           {importError   && <Banner text={`Import failed: ${importError}`} />}
 
           {!confirmImport ? (
@@ -1641,17 +1712,39 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
           ) : (
             <div className="flex flex-col gap-3 rounded-2xl p-4" style={{ backgroundColor: 'rgba(120,53,15,0.4)', border: '1px solid #b45309' }}>
               <p className="text-amber-300 text-base font-medium">
-                Import will replace ALL current family data. This cannot be undone.
+                Import will replace ALL current family data and family settings. This cannot be undone.
               </p>
+              {importWarnings.map((w) => (
+                <p key={w} className="text-amber-200 text-sm" role="note">{w}</p>
+              ))}
+              {members.length > 0 && (
+                <label className="flex items-center gap-3 text-base" style={{ minHeight: 48, color: 'var(--th-text-primary)' }}>
+                  <input
+                    type="checkbox"
+                    checked={safetyCopy}
+                    onChange={(e) => setSafetyCopy(e.target.checked)}
+                    disabled={importing}
+                    className="h-6 w-6 flex-shrink-0"
+                  />
+                  <span>
+                    Save a copy first
+                    <span className="block text-sm" style={{ color: 'var(--th-text-secondary)' }}>
+                      {window.kinrookBackup
+                        ? 'Keeps the current family with your backups, in case this is the wrong file.'
+                        : 'Downloads the current family as a backup file, in case this is the wrong file.'}
+                    </span>
+                  </span>
+                </label>
+              )}
               <div className="flex gap-3">
-                <button onClick={() => setConfirmImport(null)} className="flex-1 rounded-2xl font-semibold active:opacity-70" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-primary)' }}>Cancel</button>
-                <button onClick={handleImportConfirm} className="flex-1 rounded-2xl bg-amber-700 text-white font-semibold active:opacity-80" style={{ minHeight: 64 }}>Import</button>
+                <button onClick={() => setConfirmImport(null)} disabled={importing} className="flex-1 rounded-2xl font-semibold active:opacity-70 disabled:opacity-40" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-primary)' }}>Cancel</button>
+                <button onClick={handleImportConfirm} disabled={importing} className="flex-1 rounded-2xl bg-amber-700 text-white font-semibold active:opacity-80 disabled:opacity-40" style={{ minHeight: 64 }}>{importing ? 'Importing…' : 'Import'}</button>
               </div>
             </div>
           )}
 
           <SettingSubhead>Photo proof</SettingSubhead>
-          <PhotoStorageSettings />
+          <PhotoStorageSettings key={importCount} />
 
           <SettingSubhead>Sample family</SettingSubhead>
           {resetBanner && <Banner text="Sample family loaded." green />}

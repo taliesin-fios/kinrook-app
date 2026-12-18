@@ -68,6 +68,12 @@ export interface CalendarSource {
    * "No URL configured" error instead of saying what actually happened.
    */
   needsReconnect?: boolean;
+  /**
+   * iCal only: never send this calendar's link through the calendar relay,
+   * even when the browser cannot read it directly (QA M04). The parent's
+   * choice for a link they would rather never left the device.
+   */
+  directOnly?: boolean;
 }
 
 // ─── Events ───────────────────────────────────────────────────────────────────

@@ -24,13 +24,21 @@ const DEFAULT_MAX_BACKUPS = 8;
 const PREFIX = 'kinrook-backup-';
 const SUFFIX = '.json';
 const TMP_MARK = '.tmp-';
+/**
+ * Labels a caller may add to a file name. A fixed list, not a pattern: the
+ * label comes from the renderer, which this module does not trust.
+ * 'before-import' is the safety copy taken just before an import replaces
+ * the family, named apart (with its time) so neither the next weekly backup
+ * nor a second import the same day can overwrite it.
+ */
+const LABELS = new Set(['before-import']);
 
 /**
  * Write one backup into `dir` and prune old ones. Resolves to the file path.
  *
  * @param {string} dir
  * @param {unknown} json   the renderer's payload; must be a non-empty JSON object string
- * @param {{ now?: Date, maxBytes?: number, maxBackups?: number, fsp?: any }} [opts]
+ * @param {{ now?: Date, maxBytes?: number, maxBackups?: number, fsp?: any, label?: unknown }} [opts]
  */
 async function writeBackupFile(dir, json, opts = {}) {
   const now = opts.now ?? new Date();
@@ -41,6 +49,9 @@ async function writeBackupFile(dir, json, opts = {}) {
   if (typeof json !== 'string' || json.length === 0 || json.trimStart()[0] !== '{') {
     throw new Error('Invalid backup payload');
   }
+  if (opts.label !== undefined && !LABELS.has(opts.label)) {
+    throw new Error('Invalid backup label');
+  }
   const bytes = Buffer.byteLength(json, 'utf8');
   if (bytes > maxBytes) {
     throw new Error(`Backup is too large (${Math.round(bytes / 1048576)} MB). Export it by hand without photos, or keep photos for less time.`);
@@ -48,7 +59,12 @@ async function writeBackupFile(dir, json, opts = {}) {
 
   await fsp.mkdir(dir, { recursive: true });
   const stamp = now.toISOString().slice(0, 10); // YYYY-MM-DD
-  const file = path.join(dir, `${PREFIX}${stamp}${SUFFIX}`);
+  // A labelled copy also carries the UTC time (HHMMSSmmm): two imports on one
+  // day must each keep their own safety copy, not overwrite the first.
+  const tag = opts.label === undefined
+    ? ''
+    : `-${now.toISOString().slice(11, 23).replace(/[:.]/g, '')}-${opts.label}`;
+  const file = path.join(dir, `${PREFIX}${stamp}${tag}${SUFFIX}`);
   const tmp = `${file}${TMP_MARK}${process.pid}-${now.getTime()}`;
   try {
     await fsp.writeFile(tmp, json, 'utf8');

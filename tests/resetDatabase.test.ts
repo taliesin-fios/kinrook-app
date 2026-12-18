@@ -11,7 +11,15 @@
  * test is "every family-data store is empty afterwards", not just routines.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { dbGetAll, dbPut, dbClearFamilyData, photoPut, photoGetAll } from '../src/db/indexedDB';
+import {
+  dbGetAll, dbPut, dbClearFamilyData, photoPut, photoGetAll, configGet, configSet,
+} from '../src/db/indexedDB';
+import { ALLOWANCE_PAYOUTS_KEY, loadPayouts } from '../src/lib/allowance';
+import { EGGS_FOUND_CONFIG_KEY } from '../src/lib/eggPrefs';
+import { KID_SKIP_KEY } from '../src/lib/carryOver';
+
+/** familyStore's private key for the PIN hash. */
+const PIN_CONFIG_KEY = 'parentPinHash';
 import { photoFromDataUrl } from '../src/lib/photoBytes';
 import { resetDatabase } from '../src/db/seeds';
 import type { Routine } from '../src/types';
@@ -119,5 +127,49 @@ describe('resetDatabase covers stores added after the fix', () => {
     // minutes for a child the reset just deleted, and nothing would release it.
     expect(await dbGetAll('gameTimeEntries')).toEqual([]);
     expect(await dbGetAll('gameSessions')).toEqual([]);
+  });
+});
+
+/**
+ * Same class as QA H02: family records kept in appConfig must not outlive
+ * the family. Removing one member already drops their payout history and
+ * found eggs (choreStore.purgeMember); replacing the whole family with the
+ * sample one did not, so the previous family's payment log survived into the
+ * sample family's backups - and a second reset showed the sample children as
+ * already paid. Preferences and the PIN are kept, as the screen promises.
+ */
+describe('resetDatabase and family records in appConfig', () => {
+  beforeEach(async () => { await dbClearFamilyData(); });
+
+  it('drops the payout log and found eggs, keeps preferences and the PIN', async () => {
+    await configSet(ALLOWANCE_PAYOUTS_KEY, JSON.stringify([
+      { id: 'p1', memberId: 'member-kid-1', points: 50, amount: 5, paidAt: '2026-01-01T00:00:00.000Z' },
+    ]));
+    await configSet(EGGS_FOUND_CONFIG_KEY, JSON.stringify({ 'member-kid-1': ['egg-1'] }));
+    await configSet(KID_SKIP_KEY, 'true');
+    await configSet(PIN_CONFIG_KEY, 'existing-hash');
+
+    await resetDatabase();
+
+    expect(await loadPayouts()).toEqual([]);
+    expect(await configGet(EGGS_FOUND_CONFIG_KEY)).toBe('{}');
+    expect(await configGet(KID_SKIP_KEY)).toBe('true');
+    expect(await configGet(PIN_CONFIG_KEY)).toBe('existing-hash');
+  });
+
+  it('is all or nothing: a failed write leaves the previous family in place', async () => {
+    await dbPut('routines', oldFamilyRoutine);
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      if (this.name === 'events') throw new DOMException('Disk full', 'QuotaExceededError');
+      return original.apply(this, args);
+    } as typeof original;
+    try {
+      await expect(resetDatabase()).rejects.toThrow();
+    } finally {
+      IDBObjectStore.prototype.put = original;
+    }
+    expect((await dbGetAll('routines')).map((r) => r.id)).toEqual(['routine-old-family']);
+    expect(await dbGetAll('familyMembers')).toEqual([]);
   });
 });

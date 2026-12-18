@@ -152,8 +152,10 @@ function startServer() {
 // format as the manual Export, so they restore through the normal Import flow.
 // The write itself (async, size-capped, temp file then rename) lives in
 // backupWriter.cjs so it can be tested without Electron - see audit C18.
-ipcMain.handle('kinrook:save-backup', async (_event, json) =>
-  writeBackupFile(path.join(app.getPath('userData'), 'backups'), json, { maxBackups: MAX_BACKUPS })
+// An optional label names the file apart - the safety copy taken before an
+// import ('before-import'). backupWriter accepts only labels on its own list.
+ipcMain.handle('kinrook:save-backup', async (_event, json, label) =>
+  writeBackupFile(path.join(app.getPath('userData'), 'backups'), json, { maxBackups: MAX_BACKUPS, label })
 );
 
 // ── iCal feed fetch (main process, so no CORS) ──────────────────────────────

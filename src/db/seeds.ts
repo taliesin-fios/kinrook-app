@@ -11,7 +11,9 @@ import type {
   Event,
 } from '../types';
 import { localDateStr } from '../lib/utils';
-import { dbPutMany, dbGet, dbClearFamilyData, configGet, configSet } from './indexedDB';
+import { dbPutMany, dbGet, dbReplaceFamilyData, configGet, configSet } from './indexedDB';
+import { ALLOWANCE_PAYOUTS_KEY } from '../lib/allowance';
+import { EGGS_FOUND_CONFIG_KEY } from '../lib/eggPrefs';
 
 const PIN_CONFIG_KEY = 'parentPinHash';
 
@@ -423,19 +425,31 @@ export async function seedDatabase(): Promise<void> {
 }
 
 /**
- * Wipes all family data and re-seeds with the sample Ravenwood family.
- * Preserves app config (zoom level, etc.) - only resets family/chore/event data.
+ * Replaces the family with the sample Ravenwood family.
+ *
+ * One transaction, through the same dbReplaceFamilyData a backup import
+ * uses: it used to clear the family and then write the sample in five more,
+ * so a write that failed partway left the device with no family at all.
+ *
+ * Preferences (zoom, theme, chore rules) and the PIN are kept, as the screen
+ * promises. Family RECORDS kept in appConfig are not: the allowance payout
+ * log and found eggs belong to the members being replaced, exactly as
+ * choreStore.purgeMember treats them for one member. Kept, the old family's
+ * payment history rode along into the sample family's backups, and a second
+ * reset showed the sample children as already paid.
  */
 export async function resetDatabase(): Promise<void> {
-  await dbClearFamilyData();
-
-  await Promise.all([
-    dbPutMany('familyMembers', seedMembers),
-    dbPutMany('chores', seedChores),
-    dbPutMany('choreInstances', seedChoreInstances),
-    dbPutMany('rewards', seedRewards),
-    dbPutMany('events', seedEvents),
-  ]);
+  await dbReplaceFamilyData(
+    {
+      familyMembers: seedMembers,
+      chores: seedChores,
+      choreInstances: seedChoreInstances,
+      rewards: seedRewards,
+      events: seedEvents,
+    },
+    [],
+    { [ALLOWANCE_PAYOUTS_KEY]: '[]', [EGGS_FOUND_CONFIG_KEY]: '{}' },
+  );
 
   const existingPin = await configGet(PIN_CONFIG_KEY);
   if (!existingPin) {

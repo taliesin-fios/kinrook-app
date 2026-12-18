@@ -132,6 +132,13 @@ export function FamilyDashboard({ onSelectChild }: Props) {
   const [leaderboardEnabled, setLeaderboardEnabled] = useState(false);
   useEffect(() => { loadLeaderboardEnabled().then(setLeaderboardEnabled); }, []);
 
+  // Settings close when the parent lock re-engages - the inactivity timer, or
+  // Lock in Settings. Without this, the timer flipped the lock icon while the
+  // settings screen itself stayed open for anyone to use.
+  useEffect(() => useFamilyStore.subscribe((state, prev) => {
+    if (prev.isParentUnlocked && !state.isParentUnlocked) setShowAdmin(false);
+  }), []);
+
   // Reload prefs each time admin closes (parent may have changed them)
   useEffect(() => {
     if (!showAdmin) {

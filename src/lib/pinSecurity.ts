@@ -18,7 +18,7 @@
  * Neither is ever in a backup: like the PIN hash itself, they belong to this
  * device's lock, not to the family's data.
  */
-import { configGet, configSet, configDelete } from '../db/indexedDB';
+import { configGet, configSet, configDelete, configUpdate } from '../db/indexedDB';
 import { hashPin, savePin } from '../store/familyStore';
 
 export const PIN_FAILURES_KEY = 'pinFailures';
@@ -40,14 +40,21 @@ export function lockoutDelayMs(failures: number): number {
   return Math.min(LOCKOUT_MAX_MS, LOCKOUT_BASE_MS * 2 ** (failures - LOCKOUT_FREE_TRIES));
 }
 
-async function loadFailures(): Promise<FailureState> {
+function parseFailures(raw: string | undefined): FailureState {
   try {
-    const raw = await configGet(PIN_FAILURES_KEY);
     const parsed = raw ? JSON.parse(raw) as Partial<FailureState> : {};
     return {
       count: Number.isFinite(parsed.count) ? Number(parsed.count) : 0,
       lockedUntil: Number.isFinite(parsed.lockedUntil) ? Number(parsed.lockedUntil) : 0,
     };
+  } catch {
+    return { count: 0, lockedUntil: 0 };
+  }
+}
+
+async function loadFailures(): Promise<FailureState> {
+  try {
+    return parseFailures(await configGet(PIN_FAILURES_KEY));
   } catch {
     return { count: 0, lockedUntil: 0 };
   }
@@ -59,13 +66,21 @@ export async function pinLockRemainingMs(now: number = Date.now()): Promise<numb
   return Math.max(0, lockedUntil - now);
 }
 
-/** Count a wrong PIN or recovery code. Returns ms until the pad unlocks (0 if not locked). */
+/**
+ * Count a wrong PIN or recovery code. Returns ms until the pad unlocks (0 if not locked).
+ *
+ * Read and write in ONE transaction. As two steps, wrong guesses made at the
+ * same moment - two tabs, two windows - each read the same count and wrote
+ * the same count + 1, so five simultaneous failures were stored as one and
+ * the lockout never engaged.
+ */
 export async function recordPinFailure(now: number = Date.now()): Promise<number> {
-  const prev = await loadFailures();
-  const count = prev.count + 1;
-  const delay = lockoutDelayMs(count);
-  const lockedUntil = delay > 0 ? now + delay : 0;
-  await configSet(PIN_FAILURES_KEY, JSON.stringify({ count, lockedUntil }));
+  let delay = 0;
+  await configUpdate(PIN_FAILURES_KEY, (raw) => {
+    const count = parseFailures(raw).count + 1;
+    delay = lockoutDelayMs(count);
+    return JSON.stringify({ count, lockedUntil: delay > 0 ? now + delay : 0 });
+  });
   return delay;
 }
 

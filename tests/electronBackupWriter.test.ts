@@ -86,4 +86,37 @@ describe('auto-backup writer', () => {
       'kinrook-backup-2026-11-22.json', 'unrelated.txt',
     ]);
   });
+
+  it('names the pre-import safety copy apart, so the day\'s weekly backup cannot overwrite it', async () => {
+    const fsp = fakeFs();
+    await writeBackupFile('/b', '{"family":"old"}', { fsp, now: day('2026-12-15'), label: 'before-import' });
+    await writeBackupFile('/b', '{"family":"new"}', { fsp, now: day('2026-12-15') });
+    expect(names(fsp)).toEqual([
+      'kinrook-backup-2026-12-15-090000000-before-import.json', 'kinrook-backup-2026-12-15.json',
+    ]);
+    expect(fsp.files.get('/b/kinrook-backup-2026-12-15-090000000-before-import.json')).toBe('{"family":"old"}');
+  });
+
+  it('keeps every safety copy from the same day - a second import must not overwrite the first copy', async () => {
+    // A parent imports the wrong file, then the right one: the first safety
+    // copy is the only one that still holds their original family.
+    const fsp = fakeFs();
+    const first = await writeBackupFile('/b', '{"family":"original"}', {
+      fsp, now: new Date('2026-12-15T09:00:00.000Z'), label: 'before-import',
+    });
+    const second = await writeBackupFile('/b', '{"family":"wrong-import"}', {
+      fsp, now: new Date('2026-12-15T09:05:30.250Z'), label: 'before-import',
+    });
+    expect(first).not.toBe(second);
+    expect(fsp.files.get(first)).toBe('{"family":"original"}');
+    expect(fsp.files.get(second)).toBe('{"family":"wrong-import"}');
+  });
+
+  it('refuses any label not on its list - the renderer is not trusted to name files', async () => {
+    const fsp = fakeFs();
+    for (const label of ['../../evil', 'before-import/../x', '', 'BEFORE-IMPORT', 42]) {
+      await expect(writeBackupFile('/b', '{}', { fsp, label })).rejects.toThrow('Invalid backup label');
+    }
+    expect(names(fsp)).toEqual([]);
+  });
 });
