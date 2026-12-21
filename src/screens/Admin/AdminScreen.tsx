@@ -116,7 +116,6 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   const updateChore = useChoreStore((s) => s.updateChore);
   const retireChore  = useChoreStore((s) => s.retireChore);
   const restoreChore = useChoreStore((s) => s.restoreChore);
-  const updateInstance = useChoreStore((s) => s.updateInstance);
   const approveInstance = useChoreStore((s) => s.approveInstance);
   const carryOverDays     = useChoreStore((s) => s.carryOverDays);
   const setCarryOverDays  = useChoreStore((s) => s.setCarryOverDays);
@@ -410,9 +409,9 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   }
 
   async function dismissChore(instId: string, note?: string) {
-    const inst = instances.find((i) => i.id === instId);
-    if (!inst) return;
-    await updateInstance({ ...inst, status: 'dismissed', parentNote: note?.trim() || undefined });
+    // Decided from the stored chore, like approve and send back: a stale queue
+    // must not overturn an approval from another tab or a child's undo.
+    await useChoreStore.getState().rejectInstance(instId, { note });
   }
 
   /** Bulk approval always awards the chore's own value - adjusting an award is
