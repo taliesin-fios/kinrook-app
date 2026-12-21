@@ -25,6 +25,7 @@ import {
   dbPut, dbGetAll, configGet, configSet, photoGetAll, photoPut, __resetDbSingleton,
 } from '../src/db/indexedDB';
 import { ALLOWANCE_PAYOUTS_KEY } from '../src/lib/allowance';
+import { resetDatabase } from '../src/db/seeds';
 import { KID_SKIP_KEY, DEFAULT_KID_CAN_SKIP } from '../src/lib/carryOver';
 import { IDLE_TIMEOUT_KEY } from '../src/lib/idleTimeout';
 import { ZOOM_CONFIG_KEY } from '../src/lib/zoom';
@@ -310,5 +311,67 @@ describe('saveSafetyCopy on desktop', () => {
     await dbPut('familyMembers', memberB as never);
     window.kinrookBackup = { save: vi.fn().mockRejectedValue(new Error('disk full')) };
     await expect(saveSafetyCopy()).rejects.toThrow('disk full');
+  });
+});
+
+// ─── Links between tables ─────────────────────────────────────────────────────
+// Deleting a member or a chore also removes everything that points at it
+// (purgeMember, dbDeleteChoreAndInstances), so in a backup the app wrote,
+// those links always resolve. One that does not is a sign of a damaged or
+// hand-edited file: the parent is told before confirming. It is a warning,
+// not a refusal, so a family is never locked out of an old backup.
+
+describe('a backup whose records point at a missing member or chore', () => {
+  const base = () => ({
+    version: BACKUP_VERSION,
+    familyMembers: [memberB],
+    chores: [choreB],
+    choreInstances: [{ ...instanceB, hasPhoto: false }],
+  });
+
+  it('gives no warning when every link resolves', () => {
+    expect(backupWarnings(assertValidBackup(base()))).toEqual([]);
+  });
+
+  it('warns, before the confirm, about records whose member or chore is not in the file', () => {
+    const warnings = backupWarnings(assertValidBackup({
+      ...base(),
+      chores: [{ ...choreB, assigneeIds: ['m2', 'ghost'] }],
+      choreInstances: [
+        { ...instanceB, hasPhoto: false },
+        { ...instanceB, id: 'i2', assigneeId: 'ghost', hasPhoto: false },
+        { ...instanceB, id: 'i3', choreId: 'deleted-chore', hasPhoto: false },
+      ],
+      rewardRedemptions: [
+        { id: 'r1', rewardId: 'x', memberId: 'ghost', pointsSpent: 5, status: 'approved' },
+      ],
+    }));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^4 records refer to a family member or chore that is not in this file/);
+  });
+
+  it('does not warn about requests for a reward that was since deleted - the app keeps those by design', () => {
+    expect(backupWarnings(assertValidBackup({
+      ...base(),
+      rewardRedemptions: [{ id: 'r1', rewardId: 'gone', memberId: 'm2', pointsSpent: 5, status: 'approved' }],
+    }))).toEqual([]);
+  });
+
+  it('an export of the sample family, with its chores generated and done, has no broken links', async () => {
+    await resetDatabase();
+    const { useChoreStore } = await import('../src/store/choreStore');
+    await useChoreStore.getState().loadAll();
+    await useChoreStore.getState().generateInstances();
+    const first = useChoreStore.getState().instances[0];
+    await useChoreStore.getState().completeInstance(first.id, new Date().toISOString());
+    expect(backupWarnings(assertValidBackup(await buildBackupPayload()))).toEqual([]);
+  });
+
+  it('still restores such a file', async () => {
+    await restoreBackupPayload({
+      ...base(),
+      choreInstances: [{ ...instanceB, assigneeId: 'ghost', hasPhoto: false }],
+    });
+    expect((await dbGetAll('choreInstances')).map((i) => i.assigneeId)).toEqual(['ghost']);
   });
 });

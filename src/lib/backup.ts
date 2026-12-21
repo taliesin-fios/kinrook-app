@@ -367,7 +367,39 @@ export function backupWarnings(payload: BackupPayload): string[] {
       'The chores themselves will still be restored.'
     );
   }
+  const broken = countBrokenLinks(payload);
+  if (broken > 0) {
+    warnings.push(
+      `${broken} record${broken === 1 ? ' refers' : 's refer'} to a family member or chore that is not in this file. ` +
+      'They will be restored, but may not show up. The file may be damaged or edited by hand.'
+    );
+  }
   return warnings;
+}
+
+/**
+ * Records whose member or chore is missing from the file. Deleting a member
+ * or a chore removes what points at it (purgeMember,
+ * dbDeleteChoreAndInstances), so a file the app wrote has none. Reward links
+ * are not counted: requests for a deleted reward are kept by design.
+ */
+function countBrokenLinks(payload: BackupPayload): number {
+  const rows = (store: KeyedStore): Row[] =>
+    (Array.isArray(payload[store]) ? payload[store] : []) as Row[];
+  const members = new Set(rows('familyMembers').map((m) => m.id));
+  const chores = new Set(rows('chores').map((c) => c.id));
+  const noMember = (id: unknown) => !members.has(id as string);
+  let broken = 0;
+  for (const c of rows('chores')) {
+    if ((c.assigneeIds as unknown[]).some(noMember)) broken++;
+  }
+  for (const i of rows('choreInstances')) {
+    if (noMember(i.assigneeId) || !chores.has(i.choreId as string)) broken++;
+  }
+  for (const store of ['rewardRedemptions', 'gameTimeEntries', 'gameSessions'] as const) {
+    for (const r of rows(store)) if (noMember(r.memberId)) broken++;
+  }
+  return broken;
 }
 
 /** What a restore actually did, for the message the parent sees afterwards. */
