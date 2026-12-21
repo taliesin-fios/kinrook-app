@@ -21,6 +21,12 @@ const path = require('path');
 
 const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
 const DEFAULT_MAX_BACKUPS = 8;
+/**
+ * Pre-import safety copies kept, counted apart from the weekly backups: a run
+ * of imports must not push out the weekly history, and a weekly backup must
+ * not push out the copy that holds the family as it was before an import.
+ */
+const SAFETY_COPIES_KEPT = 5;
 const PREFIX = 'kinrook-backup-';
 const SUFFIX = '.json';
 const TMP_MARK = '.tmp-';
@@ -74,15 +80,20 @@ async function writeBackupFile(dir, json, opts = {}) {
     throw err;
   }
 
-  // Prune: finished backups beyond maxBackups (names sort by date), and any
-  // temp file a crash left behind.
+  // Prune: weekly backups beyond maxBackups and safety copies beyond
+  // SAFETY_COPIES_KEPT, each set on its own (names sort by date and time),
+  // and any temp file a crash left behind.
   const names = await fsp.readdir(dir);
-  const backups = names.filter((f) => f.startsWith(PREFIX) && f.endsWith(SUFFIX)).sort();
+  const finished = names.filter((f) => f.startsWith(PREFIX) && f.endsWith(SUFFIX) && !f.includes(TMP_MARK));
+  const isLabelled = (f) => [...LABELS].some((l) => f.endsWith(`-${l}${SUFFIX}`));
+  const weekly = finished.filter((f) => !isLabelled(f)).sort();
+  const copies = finished.filter(isLabelled).sort();
   const stale = names.filter((f) => f.startsWith(PREFIX) && f.includes(TMP_MARK));
-  const doomed = [...stale, ...backups.slice(0, Math.max(0, backups.length - maxBackups))];
+  const oldest = (list, keep) => list.slice(0, Math.max(0, list.length - keep));
+  const doomed = [...stale, ...oldest(weekly, maxBackups), ...oldest(copies, SAFETY_COPIES_KEPT)];
   for (const f of doomed) await fsp.unlink(path.join(dir, f)).catch(() => {});
 
   return file;
 }
 
-module.exports = { writeBackupFile, MAX_BACKUP_BYTES, DEFAULT_MAX_BACKUPS };
+module.exports = { writeBackupFile, MAX_BACKUP_BYTES, DEFAULT_MAX_BACKUPS, SAFETY_COPIES_KEPT };
