@@ -6,9 +6,10 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error no type declarations for a plain .cjs Electron module
 import * as writer from '../electron/backupWriter.cjs';
 
-const { writeBackupFile, MAX_BACKUP_BYTES } = writer as {
+const { writeBackupFile, MAX_BACKUP_BYTES, SAFETY_COPIES_KEPT } = writer as {
   writeBackupFile: (dir: string, json: unknown, opts?: Record<string, unknown>) => Promise<string>;
   MAX_BACKUP_BYTES: number;
+  SAFETY_COPIES_KEPT: number;
 };
 
 /** Just enough of fs.promises, with a hook to fail a step. */
@@ -110,6 +111,40 @@ describe('auto-backup writer', () => {
     expect(first).not.toBe(second);
     expect(fsp.files.get(first)).toBe('{"family":"original"}');
     expect(fsp.files.get(second)).toBe('{"family":"wrong-import"}');
+  });
+
+  it('keeps weekly backups and safety copies under separate limits, so imports cannot push out weekly backups', async () => {
+    const fsp = fakeFs();
+    for (const d of ['2026-11-01', '2026-11-08', '2026-11-15']) {
+      await writeBackupFile('/b', '{"weekly":true}', { fsp, now: day(d), maxBackups: 3 });
+    }
+    // Several imports in a row on one day, each with its safety copy.
+    for (let i = 0; i < 6; i++) {
+      await writeBackupFile('/b', `{"copy":${i}}`, {
+        fsp, now: new Date(`2026-11-20T10:0${i}:00.000Z`), maxBackups: 3, label: 'before-import',
+      });
+    }
+    const all = names(fsp);
+    // Every weekly backup survives.
+    expect(all.filter((n) => !n!.includes('before-import'))).toEqual([
+      'kinrook-backup-2026-11-01.json', 'kinrook-backup-2026-11-08.json', 'kinrook-backup-2026-11-15.json',
+    ]);
+    // The newest safety copies are kept, up to their own limit.
+    const copies = all.filter((n) => n!.includes('before-import'));
+    expect(copies).toHaveLength(SAFETY_COPIES_KEPT);
+    expect(copies.at(-1)).toBe('kinrook-backup-2026-11-20-100500000-before-import.json');
+  });
+
+  it('a weekly backup never prunes a safety copy', async () => {
+    const fsp = fakeFs();
+    await writeBackupFile('/b', '{"copy":1}', { fsp, now: day('2026-10-01'), maxBackups: 2, label: 'before-import' });
+    for (const d of ['2026-11-01', '2026-11-08', '2026-11-15']) {
+      await writeBackupFile('/b', '{}', { fsp, now: day(d), maxBackups: 2 });
+    }
+    expect(names(fsp)).toEqual([
+      'kinrook-backup-2026-10-01-090000000-before-import.json',
+      'kinrook-backup-2026-11-08.json', 'kinrook-backup-2026-11-15.json',
+    ]);
   });
 
   it('refuses any label not on its list - the renderer is not trusted to name files', async () => {
