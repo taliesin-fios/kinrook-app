@@ -182,6 +182,12 @@ interface ChoreActions {
    */
   sendBackInstance: (instId: string, opts?: { note?: string; parentId?: string }) => Promise<void>;
   /**
+   * A grown-up turns down a finished chore: dismissed, with their note. Only
+   * while the stored row is done and unapproved, like approve and send back;
+   * returns the saved row, or null if it was settled meanwhile.
+   */
+  rejectInstance: (instId: string, opts?: { note?: string }) => Promise<ChoreInstance | null>;
+  /**
    * A child's Undo, decided from the stored row. 'done' takes back a
    * completion nobody has approved yet; 'skip' un-skips a chore that is
    * still skipped. Resolves with the updated instance, or null when there
@@ -891,6 +897,16 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
       setCountMissedDays: async (enabled) => {
         await saveCountMissedDays(enabled);
         set({ countMissedDays: enabled });
+      },
+
+      rejectInstance: async (instId, opts = {}) => {
+        const settled = await dbTransitionInstance(instId, (inst) =>
+          inst.status === 'done' && !inst.approvedAt
+            ? { ...inst, status: 'dismissed', parentNote: opts.note?.trim() || undefined }
+            : null);
+        if (!settled) return null;
+        set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
+        return settled;
       },
 
       sendBackInstance: async (instId, opts = {}) => {
