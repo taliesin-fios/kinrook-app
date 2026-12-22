@@ -17,7 +17,7 @@ import { render, screen, waitFor, act, fireEvent, cleanup } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import App from '../src/App';
 import { FamilyDashboard } from '../src/screens/Dashboard/FamilyDashboard';
-import { configSet, dbPutMany } from '../src/db/indexedDB';
+import { __resetDbSingleton, configSet, dbPutMany } from '../src/db/indexedDB';
 import { seedMembers } from '../src/db/seeds';
 import { IDLE_TIMEOUT_KEY, saveIdleTimeoutMinutes } from '../src/lib/idleTimeout';
 import { useFamilyStore } from '../src/store/familyStore';
@@ -72,6 +72,25 @@ describe('H04: a changed timeout reaches the running timer without a restart', (
     act(() => { vi.advanceTimersByTime(61_000); });
 
     expect(useFamilyStore.getState().activeChildId).toBeNull();
+  });
+
+  it('a start that failed and was retried runs on the stored timeout, not the default', async () => {
+    __resetDbSingleton();
+    const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => { throw new DOMException('nope', 'AbortError'); });
+    render(<App />);
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 });
+    open.mockRestore();
+    __resetDbSingleton();
+    fireEvent.click(retry);
+    await screen.findByText("Who's home?", undefined, { timeout: 5000 });
+    fireEvent.click(screen.getAllByText('Edgar')[0]);
+    await waitFor(() => expect(screen.queryByText("Who's home?")).toBeNull());
+
+    // Stored as Never: the 5-minute default must not sign the child out.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.pointerDown(document.body);
+    act(() => { vi.advanceTimersByTime(6 * 60_000); });
+    expect(useFamilyStore.getState().activeChildId).toBe('member-kid-1');
   });
 
   it('settings unlocked from the family dashboard re-lock after the timeout', async () => {

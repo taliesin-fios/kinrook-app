@@ -622,6 +622,10 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
       // the next full reload.
       loadAndApplyTheme().then((t) => setThemeId(t.id)),
     ]);
+    // As at boot: a backup from an earlier day holds no rows for today, so
+    // without this no child had any chores until tomorrow or a restart.
+    await useChoreStore.getState().generateInstances();
+    await useChoreStore.getState().releaseOrphanedRequests();
   }
 
   // ── Import - stage 1: parse file ──────────────────────────────────────────

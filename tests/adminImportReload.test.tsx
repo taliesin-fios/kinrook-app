@@ -19,6 +19,7 @@ import { configSet, dbPut, dbGetAll } from '../src/db/indexedDB';
 import { IDLE_TIMEOUT_KEY } from '../src/lib/idleTimeout';
 import { ADMIN_TAB_KEY } from '../src/lib/adminSectionState';
 import { BACKUP_VERSION } from '../src/lib/backup';
+import { localDateStr } from '../src/lib/utils';
 import { freshDb } from './audit/harness';
 
 vi.mock('../src/components/shared/Clock', () => ({ Clock: () => null }));
@@ -73,6 +74,28 @@ describe('M03: Settings shows the restored values straight after an import', () 
     await screen.findByText(/Import complete/);
 
     expect(selectedTimeout()).toBe('1 min');
+  });
+});
+
+describe('today\'s chores appear straight after importing an older backup', () => {
+  it('hands out today\'s chores and marks the old unfinished one missed', async () => {
+    const user = await openDeviceTab();
+    const input = document.querySelector('input[type="file"][accept=".json"]') as HTMLInputElement;
+    await user.upload(input, backupFile({
+      chores: [{
+        id: 'c2', title: 'Water plants', assigneeIds: ['m2'], frequency: 'daily', points: 5,
+        requiresApproval: false, active: true, createdBy: 'm2', updatedAt: '2026-02-01T00:00:00.000Z',
+      }],
+      choreInstances: [{
+        id: 'ci-c2-m2-2026-02-02', choreId: 'c2', assigneeId: 'm2', dueDate: '2026-02-02', status: 'pending',
+      }],
+    }));
+    await user.click(await screen.findByRole('button', { name: 'Import' }));
+    await screen.findByText(/Import complete/);
+
+    const rows = await dbGetAll('choreInstances');
+    expect(rows.find((i) => i.dueDate === localDateStr())?.status).toBe('pending');
+    expect(rows.find((i) => i.dueDate === '2026-02-02')?.status).toBe('overdue');
   });
 });
 

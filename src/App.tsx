@@ -45,7 +45,7 @@ import { useIdleTimeout } from './hooks/useIdleTimeout';
 import { useCalendarAutoSync } from './hooks/useCalendarAutoSync';
 import { useDayRollover } from './hooks/useDayRollover';
 import { useServiceWorkerUpdates } from './hooks/useServiceWorkerUpdates';
-import { loadIdleTimeoutMinutes, IDLE_WARN_MS } from './lib/idleTimeout';
+import { reloadIdleTimeoutMinutes, IDLE_WARN_MS } from './lib/idleTimeout';
 import { useIdleTimeoutMinutes } from './hooks/useIdleTimeoutMinutes';
 import { getChildSession, isChildSessionExpired, touchChildSession } from './store/familyStore';
 import { TICK_MS } from './lib/gameTime/session';
@@ -165,7 +165,9 @@ export default function App() {
       // never carries photos the family's retention setting has expired.
       void prunePhotos().then(() => maybeAutoBackup());
 
-      const minutes = await loadIdleTimeoutMinutes();
+      // Publishes the value too: if the first start failed, the running timer
+      // fell back to the default, and Try again must correct it.
+      const minutes = await reloadIdleTimeoutMinutes();
 
       // Expire a session the in-memory timer could never have seen: the tablet
       // was switched off, the tab was closed, or the page was reloaded. Without
