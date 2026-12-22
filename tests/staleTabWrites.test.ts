@@ -77,6 +77,18 @@ describe('changing a chore never erases work finished in another tab', () => {
     await expectStillApproved(id, 7);
   });
 
+  it('turning the default off keeps approval on a chore this tab never saw', async () => {
+    await S().setRequireApprovalDefault(true);
+    const restore = staleTab();
+    await S().addChore(chore('c3', { requiresApproval: true }));
+    await S().generateInstances();
+    const [inst] = todayOf(A, 'c3');
+    restore();
+    await S().setRequireApprovalDefault(false);
+    expect((await dbGet('choreInstances', inst.id))?.approvalRequired).toBe(true);
+    expect((await dbGet('choreInstances', todayOf(A, 'c2')[0].id))?.approvalRequired).toBe(false);
+  });
+
   it('control: an edit still re-values unfinished work', async () => {
     await S().updateChore({ ...c1(), title: 'New name', points: 20 });
     const stored = await dbGet('choreInstances', todayOf(A, 'c1')[0].id);

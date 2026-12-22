@@ -840,9 +840,9 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         await saveRequireApprovalDefault(enabled);
 
         // Backfill unfinished instances only - see the interface doc above.
-        // From the stored rows, as in updateChore.
-        const { chores } = get();
-        const instances = await dbReconcileInstances((stored) => ({
+        // From the stored rows, as in updateChore, and the stored chores: one
+        // added in another tab must not lose its own approval rule here.
+        const instances = await dbReconcileInstances((stored, chores) => ({
           deleteIds: [],
           puts: stored.flatMap((inst) => {
             if (inst.status !== 'pending' && inst.status !== 'overdue') return [];

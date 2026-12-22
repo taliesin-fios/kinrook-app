@@ -1011,15 +1011,16 @@ export async function dbDeleteChoreAndInstances(choreId: string): Promise<void> 
  * tab. Returns every row as it stands afterwards, for the store to adopt.
  */
 export async function dbReconcileInstances(
-  plan: (stored: ChoreInstance[]) => { puts: ChoreInstance[]; deleteIds: string[] },
+  plan: (stored: ChoreInstance[], chores: Chore[]) => { puts: ChoreInstance[]; deleteIds: string[] },
 ): Promise<ChoreInstance[]> {
   const db = await getDB();
-  const tx = db.transaction('choreInstances', 'readwrite');
-  const stored = await tx.store.getAll();
-  const { puts, deleteIds } = plan(stored);
+  const tx = db.transaction(['choreInstances', 'chores'], 'readwrite');
+  const store = tx.objectStore('choreInstances');
+  const [stored, chores] = await Promise.all([store.getAll(), tx.objectStore('chores').getAll()]);
+  const { puts, deleteIds } = plan(stored, chores);
   await Promise.all([
-    ...puts.map((i) => tx.store.put(i)),
-    ...deleteIds.map((id) => tx.store.delete(id)),
+    ...puts.map((i) => store.put(i)),
+    ...deleteIds.map((id) => store.delete(id)),
     tx.done,
   ]);
   const gone = new Set(deleteIds);
