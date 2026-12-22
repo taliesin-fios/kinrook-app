@@ -224,8 +224,8 @@ function firstMissing(row: Row, required: Record<string, (v: unknown) => boolean
  * What each table's rows must carry, beyond an id.
  *
  * Deliberately the fields the app dereferences unguarded - `chore.assigneeIds
- * .includes`, a member's role deciding which screen it gets - and nothing
- * newer. Requiring every field in the type would reject a family's own older
+ * .includes`, a member's role deciding which screen it gets - or adds up
+ * ("5" + "5" made a balance of 55), and nothing newer. Requiring every field in the type would reject a family's own older
  * backups, which is worse than the bug this guards against.
  *
  * References between tables (an instance's choreId, a redemption's rewardId)
@@ -237,31 +237,39 @@ function firstMissing(row: Row, required: Record<string, (v: unknown) => boolean
 const ROW_RULES: Record<KeyedStore, { label: string; missing: (row: Row) => string | null }> = {
   familyMembers: {
     label: 'family member',
-    missing: (r) => firstMissing(r, { name: isText, role: (v) => v === 'parent' || v === 'child' }),
+    missing: (r) => firstMissing(r, { name: isText, color: isText, role: (v) => v === 'parent' || v === 'child' }),
   },
   calendarSources: { label: 'calendar', missing: (r) => firstMissing(r, { type: isText }) },
   events: {
     label: 'calendar event',
-    missing: (r) => firstMissing(r, { title: isText, start: isText, end: isText }),
+    missing: (r) => firstMissing(r, { title: isText, start: isText, end: isText, memberIds: isTextList }),
   },
-  chores: { label: 'chore', missing: (r) => firstMissing(r, { title: isText, assigneeIds: isTextList }) },
+  chores: { label: 'chore', missing: (r) => firstMissing(r, { title: isText, assigneeIds: isTextList, points: isNum }) },
   choreInstances: {
     label: 'chore record',
-    missing: (r) => firstMissing(r, { choreId: isText, assigneeId: isText, dueDate: isText, status: isText }),
+    missing: (r) => firstMissing(r, {
+      choreId: isText, assigneeId: isText, dueDate: isText, status: isText,
+      // Absent on rows from before values were snapshotted.
+      pointValue: (v) => v === undefined || isNum(v),
+    }),
   },
   rewards: { label: 'reward', missing: (r) => firstMissing(r, { title: isText, pointCost: isNum }) },
   rewardRedemptions: {
     label: 'reward request',
-    missing: (r) => firstMissing(r, { rewardId: isText, memberId: isText, pointsSpent: isNum, status: isText }),
+    missing: (r) => firstMissing(r, {
+      rewardId: isText, memberId: isText, pointsSpent: isNum, status: isText, requestedAt: isText,
+    }),
   },
   routines: { label: 'routine', missing: (r) => firstMissing(r, { title: isText }) },
   gameTimeEntries: {
     label: 'game time record',
-    missing: (r) => firstMissing(r, { memberId: isText, minutes: isNum }),
+    missing: (r) => firstMissing(r, { memberId: isText, minutes: isNum, at: isText }),
   },
   gameSessions: {
     label: 'game session',
-    missing: (r) => firstMissing(r, { memberId: isText, status: isText }),
+    missing: (r) => firstMissing(r, {
+      memberId: isText, status: isText, startedAt: isText, allottedMin: isNum, consumedSec: isNum,
+    }),
   },
 };
 
@@ -371,7 +379,7 @@ export function backupWarnings(payload: BackupPayload): string[] {
   if (broken > 0) {
     warnings.push(
       `${broken} record${broken === 1 ? ' refers' : 's refer'} to a family member or chore that is not in this file. ` +
-      'They will be restored, but may not show up. The file may be damaged or edited by hand.'
+      'They will be restored, but may not show up. This can happen if the file was damaged or edited.'
     );
   }
   return warnings;
@@ -484,6 +492,11 @@ export async function buildBackupPayload(opts: BackupOptions = {}): Promise<Back
       includePhotos ? photoGetAll() : Promise.resolve([] as PhotoRecord[]),
     ]);
 
+  // Only photos whose chore is in the file: one left behind by a deleted child
+  // must not travel into a backup before the clean-up sweep removes it.
+  const exportedIds = new Set(choreInstances.map((i) => i.id));
+  const photos = storedPhotos.filter((p) => exportedIds.has(p.id));
+
   const configValues = await Promise.all(
     BACKUP_CONFIG_KEYS.map((k) => configGet(k.configKey))
   );
@@ -518,7 +531,7 @@ export async function buildBackupPayload(opts: BackupOptions = {}): Promise<Back
     calendarSources: calendarSources.map(redactCalendarSource),
     // Photo proof (v4). Empty when the parent left photos out.
     photosIncluded: includePhotos,
-    photos: storedPhotos.map((p): BackupPhoto => ({
+    photos: photos.map((p): BackupPhoto => ({
       id: p.id, mime: p.mime, data: bytesToBase64(p.bytes), createdAt: p.createdAt,
     })),
     config,

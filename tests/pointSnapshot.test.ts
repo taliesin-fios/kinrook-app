@@ -12,6 +12,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { useChoreStore, resolveInstanceValue } from '../src/store/choreStore';
 import { dbClear } from '../src/db/indexedDB';
 import type { Chore, ChoreInstance } from '../src/types';
+import { keepFixturesStored } from './storedFixtures';
+
+keepFixturesStored();
 
 const CHILD = 'child-1';
 

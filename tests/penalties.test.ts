@@ -16,6 +16,9 @@ import { PENALTY_CHORE_ID, DEFAULT_PENALTIES_ENABLED } from '../src/lib/penaltyP
 import { BONUS_CHORE_ID } from '../src/lib/systemChores';
 import { localDateStr } from '../src/lib/utils';
 import type { Chore, ChoreInstance, RewardRedemption } from '../src/types';
+import { keepFixturesStored } from './storedFixtures';
+
+keepFixturesStored();
 
 const KID = 'member-kid-1';
 const PARENT = 'member-parent-1';

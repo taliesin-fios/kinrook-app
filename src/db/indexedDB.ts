@@ -947,7 +947,9 @@ export async function dbTransitionInstance(
  * overdue - for good, since disk is what the next reload reads (deep audit
  * H5). Here a status change is written only if the row is still in the
  * status the plan saw (`from`), and a new row never replaces one already on
- * disk. Returns every row as it stands after the transaction, for the store
+ * disk. A new row is also dropped if its stored chore has since been deleted,
+ * switched off or taken from that child: a stale tab would otherwise create
+ * records pointing at nothing. Returns every row as it stands after the transaction, for the store
  * to adopt by id.
  */
 export async function dbApplyGeneration(
@@ -955,16 +957,23 @@ export async function dbApplyGeneration(
   updates: { from: ChoreInstance['status']; next: ChoreInstance }[],
 ): Promise<ChoreInstance[]> {
   const db = await getDB();
-  const tx = db.transaction('choreInstances', 'readwrite');
+  const tx = db.transaction(['choreInstances', 'chores'], 'readwrite');
+  const store = tx.objectStore('choreInstances');
   const ids = [...adds.map((a) => a.id), ...updates.map((u) => u.next.id)];
-  const current = await Promise.all(ids.map((id) => tx.store.get(id)));
+  const [chores, current] = await Promise.all([
+    tx.objectStore('chores').getAll(),
+    Promise.all(ids.map((id) => store.get(id))),
+  ]);
+  const choreById = new Map(chores.map((c) => [c.id, c]));
   const onDisk = new Map(ids.map((id, n) => [id, current[n]]));
   const result: ChoreInstance[] = [];
   const writes: Promise<unknown>[] = [];
   for (const add of adds) {
     const existing = onDisk.get(add.id);
     if (existing) { result.push(existing); continue; }
-    writes.push(tx.store.put(add));
+    const chore = choreById.get(add.choreId);
+    if (!chore?.active || !chore.assigneeIds.includes(add.assigneeId)) continue;
+    writes.push(store.put(add));
     onDisk.set(add.id, add);
     result.push(add);
   }
@@ -972,7 +981,7 @@ export async function dbApplyGeneration(
     const existing = onDisk.get(next.id);
     if (!existing) continue;                       // deleted meanwhile: leave it gone
     if (existing.status !== from) { result.push(existing); continue; }
-    writes.push(tx.store.put(next));
+    writes.push(store.put(next));
     result.push(next);
   }
   await Promise.all([...writes, tx.done]);
@@ -995,15 +1004,114 @@ export async function dbDeleteChoreAndInstances(choreId: string): Promise<void> 
   ]);
 }
 
-/** Write and delete chore instances in ONE transaction - all or nothing. */
-export async function dbApplyInstanceChanges(puts: ChoreInstance[], deleteIds: string[]): Promise<void> {
+/**
+ * Plan changes to chore instances from the STORED rows and write them, in one
+ * transaction. `plan` must be synchronous. Planning from a tab's memory
+ * instead put its stale copy back over work finished and approved in another
+ * tab. Returns every row as it stands afterwards, for the store to adopt.
+ */
+export async function dbReconcileInstances(
+  plan: (stored: ChoreInstance[]) => { puts: ChoreInstance[]; deleteIds: string[] },
+): Promise<ChoreInstance[]> {
   const db = await getDB();
   const tx = db.transaction('choreInstances', 'readwrite');
+  const stored = await tx.store.getAll();
+  const { puts, deleteIds } = plan(stored);
   await Promise.all([
     ...puts.map((i) => tx.store.put(i)),
     ...deleteIds.map((id) => tx.store.delete(id)),
     tx.done,
   ]);
+  const gone = new Set(deleteIds);
+  const byId = new Map(puts.map((p) => [p.id, p]));
+  return stored.filter((i) => !gone.has(i.id)).map((i) => byId.get(i.id) ?? i);
+}
+
+/** The stored records a child's points balance is worked out from. */
+export interface LedgerRows {
+  instances: ChoreInstance[];
+  chores: Chore[];
+  redemptions: RewardRedemption[];
+}
+
+/**
+ * Add a chore instance decided from the stored balance, in one transaction.
+ * `decide` must be synchronous; returning null writes nothing. Returns the
+ * row written, if any, and the rows it was decided from. `parent` is the chore
+ * the row hangs off, stored with it if it is not there yet - and only then, so
+ * a refusal leaves nothing behind.
+ */
+export async function dbCreateInstance(
+  decide: (ctx: LedgerRows) => ChoreInstance | null,
+  parent: Chore,
+): Promise<{ created: ChoreInstance | null; ctx: LedgerRows }> {
+  const db = await getDB();
+  const tx = db.transaction(['choreInstances', 'chores', 'rewardRedemptions'], 'readwrite');
+  const [instances, chores, redemptions] = await Promise.all([
+    tx.objectStore('choreInstances').getAll(),
+    tx.objectStore('chores').getAll(),
+    tx.objectStore('rewardRedemptions').getAll(),
+  ]);
+  const ctx = { instances, chores, redemptions };
+  const created = decide(ctx);
+  const addParent = created !== null && !chores.some((c: Chore) => c.id === parent.id);
+  await Promise.all([
+    ...(created ? [tx.objectStore('choreInstances').put(created)] : []),
+    ...(addParent ? [tx.objectStore('chores').put(parent)] : []),
+    tx.done,
+  ]);
+  if (addParent) ctx.chores = [...chores, parent];
+  return { created, ctx };
+}
+
+/**
+ * Remove everything stored for one member, in ONE transaction: their chore
+ * instances with the photos, reward requests and game time, and their place
+ * on chores and rewards. Found by scanning the stored rows, not a tab's
+ * memory, which may not know about all of them. Returns the chore and reward
+ * tables as they stand afterwards.
+ *
+ * A chore left with nobody is kept, so parents can re-assign it. A reward
+ * left with nobody goes back to undefined ("everyone") rather than becoming
+ * an accidental "nobody can redeem this".
+ */
+export async function dbPurgeMember(memberId: string): Promise<{ chores: Chore[]; rewards: Reward[] }> {
+  const db = await getDB();
+  const tx = db.transaction(
+    ['choreInstances', PHOTO_STORE, 'rewardRedemptions', 'chores', 'rewards', 'gameTimeEntries', 'gameSessions'],
+    'readwrite',
+  );
+  const [instances, redemptions, entries, sessions, storedChores, storedRewards] = await Promise.all([
+    tx.objectStore('choreInstances').getAll(),
+    tx.objectStore('rewardRedemptions').getAll(),
+    tx.objectStore('gameTimeEntries').getAll(),
+    tx.objectStore('gameSessions').getAll(),
+    tx.objectStore('chores').getAll(),
+    tx.objectStore('rewards').getAll(),
+  ]);
+  const writes: Promise<unknown>[] = [];
+  for (const i of instances.filter((x) => x.assigneeId === memberId)) {
+    writes.push(tx.objectStore('choreInstances').delete(i.id), tx.objectStore(PHOTO_STORE).delete(i.id));
+  }
+  for (const r of redemptions) if (r.memberId === memberId) writes.push(tx.objectStore('rewardRedemptions').delete(r.id));
+  for (const e of entries) if (e.memberId === memberId) writes.push(tx.objectStore('gameTimeEntries').delete(e.id));
+  for (const s of sessions) if (s.memberId === memberId) writes.push(tx.objectStore('gameSessions').delete(s.id));
+
+  const chores = (storedChores as Chore[]).map((c) => {
+    if (!c.assigneeIds.includes(memberId)) return c;
+    const next = { ...c, assigneeIds: c.assigneeIds.filter((id) => id !== memberId) };
+    writes.push(tx.objectStore('chores').put(next));
+    return next;
+  });
+  const rewards = (storedRewards as Reward[]).map((r) => {
+    if (!r.memberIds?.includes(memberId)) return r;
+    const remaining = r.memberIds.filter((id) => id !== memberId);
+    const next = { ...r, memberIds: remaining.length > 0 ? remaining : undefined };
+    writes.push(tx.objectStore('rewards').put(next));
+    return next;
+  });
+  await Promise.all([...writes, tx.done]);
+  return { chores, rewards };
 }
 
 export async function dbClear(store: 'familyMembers'): Promise<void>;

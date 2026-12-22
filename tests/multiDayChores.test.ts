@@ -11,6 +11,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useChoreStore } from '../src/store/choreStore';
 import type { Chore } from '../src/types';
+import { keepFixturesStored } from './storedFixtures';
+
+keepFixturesStored();
 
 function makeChore(over: Partial<Chore>): Chore {
   return {

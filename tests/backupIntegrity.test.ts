@@ -293,6 +293,7 @@ describe('saveSafetyCopy on desktop', () => {
 
   it('falls back to a copy without photos when the full one is refused, and says so', async () => {
     await dbPut('familyMembers', memberB as never);
+    await dbPut('choreInstances', instanceB as never);
     await photoPut({ id: instanceB.id, mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]).buffer, createdAt: '2026-02-02T09:00:00.000Z' });
     const save = vi.fn()
       .mockRejectedValueOnce(new Error('Backup is too large'))
@@ -343,7 +344,7 @@ describe('a backup whose records point at a missing member or chore', () => {
         { ...instanceB, id: 'i3', choreId: 'deleted-chore', hasPhoto: false },
       ],
       rewardRedemptions: [
-        { id: 'r1', rewardId: 'x', memberId: 'ghost', pointsSpent: 5, status: 'approved' },
+        { id: 'r1', rewardId: 'x', memberId: 'ghost', pointsSpent: 5, status: 'approved', requestedAt: '2026-02-02T09:00:00.000Z' },
       ],
     }));
     expect(warnings).toHaveLength(1);
@@ -353,7 +354,7 @@ describe('a backup whose records point at a missing member or chore', () => {
   it('does not warn about requests for a reward that was since deleted - the app keeps those by design', () => {
     expect(backupWarnings(assertValidBackup({
       ...base(),
-      rewardRedemptions: [{ id: 'r1', rewardId: 'gone', memberId: 'm2', pointsSpent: 5, status: 'approved' }],
+      rewardRedemptions: [{ id: 'r1', rewardId: 'gone', memberId: 'm2', pointsSpent: 5, status: 'approved', requestedAt: '2026-02-02T09:00:00.000Z' }],
     }))).toEqual([]);
   });
 
@@ -373,5 +374,47 @@ describe('a backup whose records point at a missing member or chore', () => {
       choreInstances: [{ ...instanceB, assigneeId: 'ghost', hasPhoto: false }],
     });
     expect((await dbGetAll('choreInstances')).map((i) => i.assigneeId)).toEqual(['ghost']);
+  });
+});
+
+// ─── Values that would corrupt points or crash the family screen ──────────────
+
+describe('a file with a wrong-type value the app does arithmetic on or reads unguarded is refused', () => {
+  const good = {
+    familyMembers: memberB,
+    chores: choreB,
+    choreInstances: { ...instanceB, hasPhoto: false },
+    rewardRedemptions: {
+      id: 'r1', rewardId: 'x', memberId: 'm2', pointsSpent: 5, status: 'pending', requestedAt: '2026-02-02T09:00:00.000Z',
+    },
+    events: { id: 'e1', title: 'Swim', start: '2026-02-02', end: '2026-02-02', memberIds: ['m2'] },
+    gameTimeEntries: { id: 'g1', memberId: 'm2', minutes: 5, at: '2026-02-02T09:00:00.000Z' },
+    gameSessions: {
+      id: 's1', memberId: 'm2', status: 'ended', startedAt: '2026-02-02T09:00:00.000Z', allottedMin: 30, consumedSec: 60,
+    },
+  };
+  type Table = keyof typeof good;
+  const file = (table?: Table, over: Record<string, unknown> = {}) => ({
+    version: BACKUP_VERSION,
+    ...Object.fromEntries(Object.entries(good).map(([t, row]) => [t, [t === table ? { ...row, ...over } : row]])),
+  });
+
+  it('control: the good file passes, and pointValue stays optional', () => {
+    expect(() => assertValidBackup(file())).not.toThrow();
+  });
+
+  it.each<[Table, string, unknown]>([
+    ['chores', 'points', '5'],
+    ['chores', 'points', undefined],
+    ['choreInstances', 'pointValue', '5'],
+    ['rewardRedemptions', 'requestedAt', undefined],
+    ['familyMembers', 'color', undefined],
+    ['events', 'memberIds', undefined],
+    ['gameTimeEntries', 'at', undefined],
+    ['gameSessions', 'startedAt', undefined],
+    ['gameSessions', 'allottedMin', '30'],
+    ['gameSessions', 'consumedSec', undefined],
+  ])('%s.%s = %j', (table, field, value) => {
+    expect(() => assertValidBackup(file(table, { [field]: value }))).toThrow(new RegExp(`damaged.*${field}`));
   });
 });

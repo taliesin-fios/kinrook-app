@@ -479,6 +479,7 @@ describe('bugs found by the family week', () => {
     __resetDbSingleton(); // a leftover open that saw the delete would refuse use, as after an erase
     vi.setSystemTime(new Date(2026, 5, 9, 20));
     useChoreStore.setState({ chores: [], redemptions: [], instances: [ci('ci-1', '2026-06-08', 19)] });
+    await dbPut('choreInstances', ci('ci-1', '2026-06-08', 19)); // the cap reads the stored balance
 
     const taken = await useChoreStore.getState().applyPenalty(kid, 50, 'Drew on the wall', 'p');
     // It used to record -50 and leave a hidden 31-point debt behind a 0.

@@ -14,7 +14,7 @@
  */
 import { create } from 'zustand';
 import {
-  dbGetAll, dbPut, dbDelete, dbStartSession, dbLiveSessions,
+  dbGetAll, dbPut, dbStartSession, dbLiveSessions,
   dbTransitionSession, dbTransitionSessionWithWallet,
 } from '../db/indexedDB';
 import { localDateStr, generateId } from '../lib/utils';
@@ -122,8 +122,8 @@ interface GameTimeActions {
    */
   reconcileSessions: (now?: number) => Promise<void>;
 
-  /** Drop a removed child's game-time records. */
-  forgetMember: (memberId: string) => Promise<void>;
+  /** Drop a removed child's game time from memory. dbPurgeMember deletes the stored rows. */
+  forgetMember: (memberId: string) => void;
 }
 
 export const useGameTimeStore = create<GameTimeState & GameTimeActions>()((set, get) => ({
@@ -348,16 +348,11 @@ export const useGameTimeStore = create<GameTimeState & GameTimeActions>()((set, 
     }
   },
 
-  forgetMember: async (memberId) => {
-    const { entries, sessions } = get();
-    await Promise.all([
-      ...entries.filter((e) => e.memberId === memberId).map((e) => dbDelete('gameTimeEntries', e.id)),
-      ...sessions.filter((s) => s.memberId === memberId).map((s) => dbDelete('gameSessions', s.id)),
-    ]);
-    set({
-      entries:  entries.filter((e) => e.memberId !== memberId),
-      sessions: sessions.filter((s) => s.memberId !== memberId),
-    });
+  forgetMember: (memberId) => {
+    set((s) => ({
+      entries:  s.entries.filter((e) => e.memberId !== memberId),
+      sessions: s.sessions.filter((x) => x.memberId !== memberId),
+    }));
   },
 }));
 

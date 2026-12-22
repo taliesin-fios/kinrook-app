@@ -54,6 +54,7 @@ describe('maybeAutoBackup', () => {
 
   it('falls back to a backup without photos when the full one is refused', async () => {
     await dbPut('familyMembers', { id: 'p1', name: 'Pat', role: 'parent', color: '#888888', icon: '🧑', createdAt: '2026-01-01T00:00:00.000Z' });
+    await dbPut('choreInstances', { id: 'ci1', choreId: 'c1', assigneeId: 'k1', dueDate: '2026-10-01', status: 'done', hasPhoto: true });
     await photoPut({ id: 'ci1', mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]).buffer, createdAt: '2026-10-01T00:00:00.000Z' });
     save.mockRejectedValueOnce(new Error('Backup is too large (250 MB).'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

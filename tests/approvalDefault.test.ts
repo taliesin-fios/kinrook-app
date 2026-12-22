@@ -12,6 +12,9 @@ import { useChoreStore } from '../src/store/choreStore';
 import { configGet, dbClear } from '../src/db/indexedDB';
 import { APPROVAL_DEFAULT_CONFIG_KEY } from '../src/lib/approvalPrefs';
 import type { Chore } from '../src/types';
+import { keepFixturesStored } from './storedFixtures';
+
+keepFixturesStored();
 
 const CHILD = 'child-1';
 

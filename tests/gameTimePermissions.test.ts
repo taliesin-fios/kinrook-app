@@ -247,7 +247,7 @@ describe('a child cannot touch another child', () => {
   it('removing a child takes their minutes and sessions with them', async () => {
     await useGameTimeStore.getState().adjustMinutes(KID, 30, 'Bonus', PARENT);
     await useGameTimeStore.getState().startSession(KID);
-    await useGameTimeStore.getState().forgetMember(KID);
+    await useChoreStore.getState().purgeMember(KID);
 
     expect(useGameTimeStore.getState().entries.filter((e) => e.memberId === KID)).toHaveLength(0);
     // A leftover 'active' session would reserve minutes for a member who no

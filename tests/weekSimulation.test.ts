@@ -19,6 +19,9 @@ import { useEggStore, __resetEggCooldowns } from '../src/store/eggStore';
 import { describeInstance } from '../src/lib/choreStatus';
 import { localDateStr } from '../src/lib/utils';
 import type { Chore, ChoreInstance, Reward } from '../src/types';
+import { keepFixturesStored } from './storedFixtures';
+
+keepFixturesStored();
 
 const KID_A = 'kid-a';
 const KID_B = 'kid-b';

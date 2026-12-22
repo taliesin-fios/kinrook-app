@@ -15,6 +15,9 @@ import { describeInstance } from '../src/lib/choreStatus';
 import { FREEFORM_CHORE_ID, EXTRA_TITLE_MAX } from '../src/lib/extrasPrefs';
 import { localDateStr } from '../src/lib/utils';
 import type { Chore } from '../src/types';
+import { keepFixturesStored } from './storedFixtures';
+
+keepFixturesStored();
 
 const KID = 'member-kid-1';
 const OTHER = 'member-kid-2';

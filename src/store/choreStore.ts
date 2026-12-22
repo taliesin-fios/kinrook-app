@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { savePhotoForInstance, removePhotoForInstance } from '../lib/photo';
 import {
-  dbGet, dbGetAll, dbPut, dbDelete, dbPutMany, dbPutRoutineWithChores, dbTransitionInstance, dbApplyInstanceChanges, dbApplyGeneration, dbDeleteChoreAndInstances, configGet, configSet,
+  dbGet, dbGetAll, dbPut, dbDelete, dbPutMany, dbPutRoutineWithChores, dbTransitionInstance, dbReconcileInstances, dbCreateInstance, dbPurgeMember, dbApplyGeneration, dbDeleteChoreAndInstances, configGet, configSet,
   dbCreateRedemption, dbTransitionRedemption, dbTransitionRedemptionRow,
 } from '../db/indexedDB';
 import { localDateStr, parseBydays } from '../lib/utils';
@@ -457,7 +457,7 @@ const requesting = new Set<string>();
 const extrasInFlight = new Set<string>();
 
 /**
- * Make sure the hidden chore that free-form extras hang off exists.
+ * The hidden chore that free-form extras, deductions and bonuses hang off.
  *
  * A free-form submission needs a real Chore row to point at, because
  * resolveInstanceValue does `chores.find(...)` and returns null without one -
@@ -473,14 +473,8 @@ const extrasInFlight = new Set<string>();
  * `active: false` keeps it out of instance generation; `freeform: true` keeps
  * it out of the admin chore list, so it has no edit or delete button.
  */
-async function ensureSystemChore(
-  get: () => ChoreState & ChoreActions,
-  id: string,
-  title: string,
-  icon: string
-): Promise<void> {
-  if (get().chores.some((c) => c.id === id)) return;
-  await get().addChore({
+function systemChore(id: string, title: string, icon: string): Chore {
+  return {
     id,
     title,
     assigneeIds:      [],
@@ -493,7 +487,36 @@ async function ensureSystemChore(
     icon,
     createdBy:        'system',
     updatedAt:        new Date().toISOString(),
-  });
+  };
+}
+
+/** Store and load a system chore if this tab does not have it yet. */
+async function ensureSystemChore(
+  get: () => ChoreState & ChoreActions,
+  id: string,
+  title: string,
+  icon: string
+): Promise<void> {
+  if (get().chores.some((c) => c.id === id)) return;
+  await get().addChore(systemChore(id, title, icon));
+}
+
+type SetChoreState = (fn: (s: ChoreState) => Partial<ChoreState>) => void;
+
+/**
+ * After a refused change - the chore was already settled, perhaps in another
+ * tab - show what is stored instead of the stale copy, or drop it if it is
+ * gone. Otherwise the item sits in the queue with buttons that do nothing.
+ */
+async function adoptStoredInstance(set: SetChoreState, id: string): Promise<void> {
+  const stored = await dbGet('choreInstances', id);
+  set((s) => ({ instances: s.instances.flatMap((i) => (i.id !== id ? [i] : stored ? [stored] : [])) }));
+}
+
+/** The same for a reward request. */
+async function adoptStoredRedemption(set: SetChoreState, id: string): Promise<void> {
+  const stored = await dbGet('rewardRedemptions', id);
+  set((s) => ({ redemptions: s.redemptions.flatMap((r) => (r.id !== id ? [r] : stored ? [stored] : [])) }));
 }
 
 /**
@@ -509,7 +532,7 @@ async function ensureSystemChore(
  * balance is the one thing this whole design exists to make impossible.
  */
 async function writeAdjustment(
-  get: () => ChoreState & ChoreActions,
+  set: SetChoreState,
   opts: {
     memberId:   string;
     points:     number;
@@ -532,10 +555,8 @@ async function writeAdjustment(
   // mistyped "1000" from swamping a term's worth of chores in one tap.
   const amount = Math.min(999, Math.max(1, Math.round(opts.points) || 1));
 
-  await ensureSystemChore(get, opts.choreId, opts.choreTitle, opts.icon);
-
   const now = new Date().toISOString();
-  const inst: ChoreInstance = {
+  const row = (points: number): ChoreInstance => ({
     id:               `${opts.idPrefix}-${opts.memberId}-${Date.now()}-${randomSuffix()}`,
     choreId:          opts.choreId,
     dueDate:          localDateStr(),
@@ -547,12 +568,26 @@ async function writeAdjustment(
     // own decision, and count towards "points waiting".
     approvedAt:       now,
     approvedBy:       opts.parentId,
-    pointValue:       opts.sign * amount,
+    pointValue:       opts.sign * points,
     approvalRequired: false,
     choreTitle:       clean,
-  };
-  await get().addInstance(inst);
-  return inst;
+  });
+
+  // A deduction stops at zero, judged by the STORED balance in the same
+  // transaction that writes it: two tabs could otherwise each take the same
+  // points and leave the hidden debt the cap exists to prevent.
+  const { created, ctx } = await dbCreateInstance((stored) => {
+    if (opts.sign === 1) return row(amount);
+    const { available } = computeLedger(opts.memberId, stored);
+    return available > 0 ? row(Math.min(amount, available)) : null;
+  }, systemChore(opts.choreId, opts.choreTitle, opts.icon));
+  // Adopt what it was judged on, so this screen shows the real balance.
+  set(() => ({
+    instances: created ? [...ctx.instances, created] : ctx.instances,
+    redemptions: ctx.redemptions,
+    chores: ctx.chores,
+  }));
+  return created;
 }
 
 /** Chores a grown-up should see and be able to edit - system rows excluded. */
@@ -690,15 +725,13 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         // unfinished generated rows are re-valued, moved off a child who no
         // longer has it, or removed for a day it no longer runs. Done,
         // dismissed and claimed rows are history and are never touched.
-        const { puts, deleteIds } = planReconcile(chore, get().instances, localDateStr(), get().requireApprovalDefault);
-        if (puts.length > 0 || deleteIds.length > 0) {
-          await dbApplyInstanceChanges(puts, deleteIds);
-          const gone = new Set(deleteIds);
-          const byId = new Map(puts.map((p) => [p.id, p]));
-          set((s) => ({
-            instances: s.instances.filter((i) => !gone.has(i.id)).map((i) => byId.get(i.id) ?? i),
-          }));
-        }
+        // Planned from the stored rows: this tab may not know a chore was done
+        // and approved in another one, and writing its copy back erased that.
+        const { requireApprovalDefault } = get();
+        const instances = await dbReconcileInstances(
+          (stored) => planReconcile(chore, stored, localDateStr(), requireApprovalDefault),
+        );
+        set({ instances });
         // ...and create whatever the new schedule adds for today and this week (H1).
         await get().generateInstances();
       },
@@ -798,6 +831,8 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         });
         if (settled) {
           set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
+        } else {
+          await adoptStoredInstance(set, instId);
         }
       },
 
@@ -805,21 +840,18 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         await saveRequireApprovalDefault(enabled);
 
         // Backfill unfinished instances only - see the interface doc above.
-        const { instances, chores } = get();
-        const rewritten = new Map<string, ChoreInstance>();
-        for (const inst of instances) {
-          if (inst.status !== 'pending' && inst.status !== 'overdue') continue;
-          const chore  = chores.find((c) => c.id === inst.choreId);
-          const target = (chore?.requiresApproval ?? false) || enabled;
-          if (inst.approvalRequired === target) continue;
-          rewritten.set(inst.id, { ...inst, approvalRequired: target });
-        }
-
-        if (rewritten.size > 0) await dbPutMany('choreInstances', [...rewritten.values()]);
-        set((s) => ({
-          requireApprovalDefault: enabled,
-          instances: s.instances.map((i) => rewritten.get(i.id) ?? i),
+        // From the stored rows, as in updateChore.
+        const { chores } = get();
+        const instances = await dbReconcileInstances((stored) => ({
+          deleteIds: [],
+          puts: stored.flatMap((inst) => {
+            if (inst.status !== 'pending' && inst.status !== 'overdue') return [];
+            const chore  = chores.find((c) => c.id === inst.choreId);
+            const target = (chore?.requiresApproval ?? false) || enabled;
+            return inst.approvalRequired === target ? [] : [{ ...inst, approvalRequired: target }];
+          }),
         }));
+        set({ requireApprovalDefault: enabled, instances });
       },
 
       // Purely a display window - unlike the approval default, changing this
@@ -904,7 +936,10 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
           inst.status === 'done' && !inst.approvedAt
             ? { ...inst, status: 'dismissed', parentNote: opts.note?.trim() || undefined }
             : null);
-        if (!settled) return null;
+        if (!settled) {
+          await adoptStoredInstance(set, instId);
+          return null;
+        }
         set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
         return settled;
       },
@@ -934,6 +969,8 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
           set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
           // The withdrawn attempt's photo goes with it.
           await removePhotoForInstance(settled.id);
+        } else {
+          await adoptStoredInstance(set, instId);
         }
       },
 
@@ -961,7 +998,10 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
             hasPhoto:       undefined,
           };
         });
-        if (!settled) return null;
+        if (!settled) {
+          await adoptStoredInstance(set, instId);
+          return null;
+        }
         set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
         if (kind === 'done') await removePhotoForInstance(settled.id);
         return settled;
@@ -973,9 +1013,7 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
             ? { ...inst, status: 'done', completedAt }
             : null);
         if (!settled) {
-          // Already settled elsewhere: show what is stored, not the stale copy.
-          const stored = await dbGet('choreInstances', instId);
-          if (stored) set((s) => ({ instances: s.instances.map((i) => (i.id === stored.id ? stored : i)) }));
+          await adoptStoredInstance(set, instId);
           return null;
         }
         set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
@@ -988,9 +1026,7 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
             ? { ...inst, status: 'dismissed' }
             : null);
         if (!settled) {
-          // Already settled elsewhere: show what is stored, not the stale copy.
-          const stored = await dbGet('choreInstances', instId);
-          if (stored) set((s) => ({ instances: s.instances.map((i) => (i.id === stored.id ? stored : i)) }));
+          await adoptStoredInstance(set, instId);
           return null;
         }
         set((s) => ({ instances: s.instances.map((i) => (i.id === settled.id ? settled : i)) }));
@@ -1031,10 +1067,8 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         // earned silently went to paying it off. Capping here, at the moment
         // it is applied, keeps the history honest too - it records what was
         // actually taken. Nothing to take means nothing is recorded.
-        const available = get().getLedger(memberId).available;
-        if (available <= 0) return Promise.resolve(null);
-        return writeAdjustment(get, {
-          memberId, points: Math.min(Math.round(points) || 1, available), reason, parentId,
+        return writeAdjustment(set, {
+          memberId, points, reason, parentId,
           sign:       -1,
           idPrefix:   'cp',
           choreId:    PENALTY_CHORE_ID,
@@ -1054,7 +1088,7 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
        * lands already approved.
        */
       grantBonusPoints: (memberId, points, reason, parentId) =>
-        writeAdjustment(get, {
+        writeAdjustment(set, {
           memberId, points, reason, parentId,
           sign:       1,
           idPrefix:   'cb',
@@ -1182,44 +1216,19 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
       // ── Member purge ──────────────────────────────────────────────────────────
 
       purgeMember: async (memberId) => {
-        const { instances, redemptions, chores, rewards } = get();
+        // Their records in every table, found from what is stored, with their
+        // photos and their place on chores and rewards - see dbPurgeMember.
+        const { chores, rewards } = await dbPurgeMember(memberId);
 
-        // 1. Delete all chore instances belonging to this member
-        const memberInstances = instances.filter((i) => i.assigneeId === memberId);
-        await Promise.all(memberInstances.map((i) => dbDelete('choreInstances', i.id)));
-
-        // 2. Delete all reward redemptions belonging to this member
-        const memberRedemptions = redemptions.filter((r) => r.memberId === memberId);
-        await Promise.all(memberRedemptions.map((r) => dbDelete('rewardRedemptions', r.id)));
-
-        // 3. Strip the member from every chore's assigneeIds list (keep chores with
-        //    remaining assignees; if the list becomes empty the chore is still kept so
-        //    parents can re-assign it rather than losing it silently).
-        const choresToUpdate = chores
-          .filter((c) => c.assigneeIds.includes(memberId))
-          .map((c) => ({ ...c, assigneeIds: c.assigneeIds.filter((id) => id !== memberId) }));
-        await Promise.all(choresToUpdate.map((c) => dbPut('chores', c)));
-
-        // 4. Strip the member from every reward's memberIds. If that empties the
-        //    list, normalise back to undefined ("everyone") rather than leaving an
-        //    accidental "nobody can redeem this" reward behind.
-        const rewardsToUpdate = rewards
-          .filter((r) => r.memberIds?.includes(memberId))
-          .map((r) => {
-            const remaining = r.memberIds!.filter((id) => id !== memberId);
-            return { ...r, memberIds: remaining.length > 0 ? remaining : undefined };
-          });
-        await Promise.all(rewardsToUpdate.map((r) => dbPut('rewards', r)));
-
-        // 5. Drop the member's allowance payout history and their discovered
-        //    easter eggs. Both live in appConfig, not one of this store's
-        //    IndexedDB tables, so they need their own calls.
+        // Drop the member's allowance payout history and their discovered
+        // easter eggs. Both live in appConfig, not one of this store's
+        // IndexedDB tables, so they need their own calls.
         await removeMemberPayouts(memberId);
         await useEggStore.getState().forgetMember(memberId);
-        // Game-time entries and sessions live in their own tables too, and a
-        // leftover 'active' session for a deleted child would sit there
-        // reserving minutes against a member who no longer exists.
-        await useGameTimeStore.getState().forgetMember(memberId);
+        // Their game time went with the purge above; a leftover 'active'
+        // session in memory would sit there reserving minutes against a
+        // member who no longer exists.
+        useGameTimeStore.getState().forgetMember(memberId);
         // Their calendar feeds kept syncing for nobody, and their name stayed
         // on events nobody could see (audit C3).
         await useCalendarStore.getState().forgetMember(memberId);
@@ -1227,8 +1236,8 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
         set((s) => ({
           instances:   s.instances.filter((i) => i.assigneeId !== memberId),
           redemptions: s.redemptions.filter((r) => r.memberId !== memberId),
-          chores:      s.chores.map((c) => choresToUpdate.find((u) => u.id === c.id) ?? c),
-          rewards:     s.rewards.map((r) => rewardsToUpdate.find((u) => u.id === r.id) ?? r),
+          chores,
+          rewards,
         }));
       },
 
@@ -1352,6 +1361,8 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
             redemptions: st.redemptions.map((x) => (x.id === id ? settled : x)),
           }));
           if (written) useGameTimeStore.getState().notePurchase(written);
+        } else {
+          await adoptStoredRedemption(set, id);
         }
         return verdict;
       },
@@ -1373,6 +1384,8 @@ export const useChoreStore = create<ChoreState & ChoreActions>()(
           set((st) => ({
             redemptions: st.redemptions.map((x) => (x.id === id ? settled : x)),
           }));
+        } else {
+          await adoptStoredRedemption(set, id);
         }
       },
 
