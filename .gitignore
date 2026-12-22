@@ -14,6 +14,17 @@ kiosk-dist
 release
 *.local
 
+# Secrets and signing files - never commit these
+.env
+.env.*
+!.env.example
+.dev.vars*
+client_secret*.json
+*.jks
+*.keystore
+*.p12
+*.pem
+
 # Android/Capacitor native build artifacts (regenerable via `npx cap sync android`)
 android/app/build
 android/build

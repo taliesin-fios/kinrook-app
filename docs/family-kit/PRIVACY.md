@@ -36,7 +36,7 @@ The page that describes KinRook and links to the app counts how many people visi
 
 ## Backups
 
-A backup is a file **you** save: your family's data, and photos unless you leave them out. It never includes the PIN, the recovery code, Google sign-in keys or private calendar addresses. Keep backup files somewhere private, because they contain your children's names and chore history.
+A backup is a file holding your family's data, and photos unless you leave them out. You can save one yourself, and the Windows app also saves them automatically on the same computer. It never includes the PIN, the recovery code, Google sign-in keys or private calendar addresses. Keep backup files somewhere private, because they contain your children's names and chore history.
 
 ## Children
 
@@ -44,9 +44,9 @@ KinRook is made for families to use together at home. Children's information is 
 
 ## Deleting your data
 
-- **Admin → Data & Advanced → Erase all data on this device** removes everything KinRook stored on that device. It asks for the PIN and for the word ERASE first.
+- **Admin → Data & Advanced → Erase all data on this device** removes everything KinRook stored in the app on that device. It does not delete backup files, including the Windows app's automatic ones (see below). It asks for the PIN and for the word ERASE first.
 - **Admin → Data & Advanced → Photo proof** sets how long photos are kept.
-- Backups you saved elsewhere are yours to delete.
+- Backup files are yours to delete. The Windows app also saves backups by itself, every week and before an import, in the `backups` folder inside its data folder (`%APPDATA%\kinrook\backups`, or `%APPDATA%\famcal\backups` on older installs). Delete those files too if you want nothing left.
 - To remove Google's access, delete the Google calendar in KinRook, or remove KinRook from your Google account's security settings.
 
 ## Questions

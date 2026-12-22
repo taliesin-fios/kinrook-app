@@ -19,8 +19,9 @@ equivalent, which made calendar subscription a desktop-only feature.
 
 Relaying was rejected once, on the grounds that it would route every family's
 secret-bearing calendar URL through a third-party host. That objection is
-answered by ownership: this Worker runs on **your** Cloudflare account. It is
-not a third party.
+answered by ownership: this Worker runs on **your** Cloudflare account. For
+anyone else using your build, though, you are that third party, so the app
+tells them before they paste a link.
 
 It is also opt-in. A build without `VITE_ICAL_RELAY_URL` never calls the relay
 and behaves exactly as it did before — the app tries a direct fetch and, if the

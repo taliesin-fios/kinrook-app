@@ -265,10 +265,11 @@ at 20 s, and the body is capped at 5 MB.
 Windows and web builds stay at the same fix level. This one cannot be ported:
 a browser has no way around CORS, and the only workaround would be relaying
 every family's calendar URL — which is secret-bearing, it *is* the credential —
-through a third-party host. So the web/PWA build instead gets an error naming
-the real cause and pointing at the desktop app. **Calendar subscription is
-effectively a desktop feature**; treat any web-side iCal success as a bonus
-from a provider that happens to send CORS headers. Everything else about iCal
+through another server. A web build made with `VITE_ICAL_RELAY_URL` does exactly
+that, through the relay in `workers/ical-relay`, and says so where the link is
+entered. A web build without it gets an error naming the real cause and
+pointing at the desktop app; there, treat any iCal success as a bonus from a
+provider that happens to send CORS headers. Everything else about iCal
 sync is identical on both.
 
 **Verified 2026-09-07** with an Electron harness driving the real

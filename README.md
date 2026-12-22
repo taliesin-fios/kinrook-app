@@ -43,7 +43,7 @@ Calendar links (iCal) are the recommended way to add calendars, and they work fo
 
 - [Getting started](docs/family-kit/GETTING_STARTED.md)
 - [Report a problem](docs/family-kit/REPORT_A_PROBLEM.md)
-- Questions about the license? [Open a discussion](https://github.com/taliesin-fios/kinrook-app/discussions).
+- Questions about the license? [Open an issue](https://github.com/taliesin-fios/kinrook-app/issues).
 
 ## License
 
