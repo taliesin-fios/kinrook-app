@@ -1,0 +1,52 @@
+name = "kinrook-ical-relay"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+
+# Served at a workers.dev address until KinRook has a domain
+# of its own. A guessable public hostname invites use as someone else's open
+# proxy; what bounds that here is the rate limiter below and the free plan's
+# daily request cap (past it the relay stops for the day, it is not billed).
+# Move it onto a route you control once there is one, and set this false.
+workers_dev = true
+
+# Deliberately off. Cloudflare's own invocation logs record the request path
+# and query string, and although this endpoint keeps the feed URL in a POST
+# body precisely so it never appears there, the safe default for a Worker that
+# handles bearer credentials is to record nothing. Do not enable Logpush on
+# this route either. See the "WHAT THIS MUST NEVER DO" header in src/index.ts.
+[observability]
+enabled = false
+
+[vars]
+# Origins allowed to call the relay. Empty allows any origin, which is fine
+# for a private deployment but means a stranger's page could embed it.
+# Never add the Electron origin (http://localhost:4173) - the desktop build
+# fetches through its own main process and must never reach this Worker.
+ALLOWED_ORIGINS = "https://kinrook.pages.dev"
+
+# Feed hostnames this relay will fetch, comma-separated, suffix-matched on a
+# label boundary. Empty means any public host, with only the SSRF denylist
+# applying.
+#
+# This is the strongest control available against the relay being used as an
+# open proxy, and it ships empty on purpose: a hard-coded list would block the
+# school, sports-league and community ICS feeds that make up most of what a
+# family actually subscribes to. Narrowing it is the operator's call, not a
+# decision baked into someone else's git history.
+#
+# A reasonable strict setting for a household deployment:
+#   ALLOWED_FEED_HOSTS = "calendar.google.com,icloud.com,outlook.office365.com,outlook.live.com,calendar.yahoo.com"
+ALLOWED_FEED_HOSTS = ""
+
+# Set with `wrangler secret put RATE_LIMIT_SALT` rather than here. It salts the
+# hash of the caller's IP so the rate limiter never uses or stores a raw
+# address.
+
+# Per-caller rate limit, keyed on a salted hash of the caller's IP. Required
+# while the relay is on workers.dev, where there is no zone to put a WAF rule
+# on. If the binding is ever absent the relay skips the check silently - see
+# README.md.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
