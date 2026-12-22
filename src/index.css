@@ -1,0 +1,229 @@
+@import "tailwindcss";
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+/* ── Forge theme defaults (overridden by JS via applyTheme) ───────────────── */
+:root {
+  --th-bg-page:           #21252f;
+  --th-bg-surface:        #181e2c;
+  --th-bg-surface-raised: #212940;
+  --th-bg-input:          #121824;
+  --th-bg-nav:            #0a0c14;
+  --th-text-primary:      #e2dbd0;
+  --th-text-secondary:    #acb3c3;
+  --th-text-muted:        #9ea6b6;
+  --th-border:            #242e48;
+  --th-border-strong:     #2e3a5a;
+  --th-accent:            #8c1f1f;
+  --th-accent-hover:      #a02424;
+  --th-accent-subtle:     rgba(140,31,31,0.15);
+  --th-accent-text:       #e49595;
+  --th-accent-alt:        #8c7020;
+  --th-accent-alt-subtle: rgba(140,112,32,0.15);
+  --th-success:           #2d6a4f;
+  --th-danger:            #7a1515;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--th-bg-page);
+  color: var(--th-text-primary);
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-size: 18px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Minimum touch target enforcement */
+button, [role="button"] {
+  min-width: 64px;
+  min-height: 64px;
+}
+
+/* ── Celebratory badge animations (streak milestones, notifications) ───────── */
+@keyframes badge-pop {
+  0%   { transform: scale(0.6); opacity: 0; }
+  60%  { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes badge-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 200, 60, 0.0); }
+  50%      { box-shadow: 0 0 12px 2px rgba(255, 200, 60, 0.45); }
+}
+
+.streak-badge {
+  animation: badge-pop 0.4s ease-out, badge-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes celebrate-bounce {
+  0%   { transform: scale(1); }
+  30%  { transform: scale(1.06); }
+  65%  { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+
+.celebrate-card {
+  animation: celebrate-bounce 0.45s ease-out;
+}
+
+/* Milestone celebration overlay */
+@keyframes sparkle-rise {
+  0%   { transform: translate(var(--sx, 0px), 0px) scale(1);   opacity: 1; }
+  100% { transform: translate(var(--sx, 0px), -120px) scale(0.4); opacity: 0; }
+}
+
+@keyframes milestone-pop-in {
+  0%   { transform: scale(0.3); opacity: 0; }
+  60%  { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+.sparkle-star {
+  position: absolute;
+  font-size: 2rem;
+  animation: sparkle-rise 1.6s ease-out forwards;
+  pointer-events: none;
+}
+
+.milestone-badge-pop {
+  animation: milestone-pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ── Easter-egg surprise animations (src/lib/easterEggs.ts) ────────────────
+   Pure CSS so nothing extra ships; every effect is driven by the per-particle
+   custom properties --sx/--sy/--delay set inline by EasterEggOverlay. */
+
+@keyframes egg-burst {
+  0%   { transform: translate(0, 0) scale(0.4); opacity: 0; }
+  25%  { opacity: 1; }
+  100% { transform: translate(var(--sx, 0px), var(--sy, -140px)) scale(1.1); opacity: 0; }
+}
+
+@keyframes egg-rain {
+  0%   { transform: translateY(-10vh) rotate(0deg);   opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translateY(105vh) rotate(220deg); opacity: 0; }
+}
+
+@keyframes egg-orbit {
+  0%   { transform: rotate(0deg)   translateX(var(--radius, 90px)) rotate(0deg)   scale(0.7); opacity: 0; }
+  20%  { opacity: 1; }
+  100% { transform: rotate(360deg) translateX(var(--radius, 90px)) rotate(-360deg) scale(1);  opacity: 0; }
+}
+
+@keyframes egg-ripple {
+  0%   { transform: scale(0.2); opacity: 0.65; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+
+@keyframes egg-title-in {
+  0%   { transform: scale(0.5) translateY(12px); opacity: 0; }
+  55%  { transform: scale(1.08) translateY(0);   opacity: 1; }
+  100% { transform: scale(1) translateY(0);      opacity: 1; }
+}
+
+.egg-particle  { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.egg-burst     { animation: egg-burst  1.8s cubic-bezier(0.16, 0.8, 0.3, 1) forwards; }
+.egg-rain      { animation: egg-rain   2.4s linear forwards; }
+.egg-orbit     { animation: egg-orbit  2.2s ease-in-out forwards; }
+.egg-ripple    { animation: egg-ripple 1.9s ease-out forwards; }
+.egg-title     { animation: egg-title-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+/* The faint mark that tells a curious kid there is something to find here.
+   Deliberately low-contrast and slow - a breadcrumb, not a call to action. */
+@keyframes egg-hint-shimmer {
+  0%, 100% { opacity: 0.22; transform: scale(1); }
+  50%      { opacity: 0.55; transform: scale(1.12); }
+}
+
+.egg-hint {
+  display: inline-block;
+  animation: egg-hint-shimmer 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* ── Rooklet sprite (components/shared/Rooklet.tsx) ─────────────────────────
+   Walks background-position-x from 0 to -(frames * cell width) in steps. */
+@keyframes rooklet-frames {
+  from { background-position-x: 0; }
+  to   { background-position-x: var(--rooklet-end); }
+}
+
+.rooklet-sprite {
+  background-position-x: 0;
+  animation-name: rooklet-frames;
+  animation-iteration-count: infinite;
+}
+
+/* ── Reduced motion ────────────────────────────────────────────────────────
+   Respect the OS setting: keep the surprise, drop the movement. Particles are
+   hidden outright (they are motion by definition) and the title simply fades,
+   so a kid who needs reduced motion still gets an acknowledgement. */
+@media (prefers-reduced-motion: reduce) {
+  .egg-particle { display: none; }
+
+  .egg-title {
+    animation: none;
+    opacity: 1;
+    transition: opacity 0.2s linear;
+  }
+
+  .egg-hint {
+    animation: none;
+    opacity: 0.4;
+  }
+
+  .rooklet-sprite {
+    animation: none !important;
+    background-position-x: 0;
+  }
+
+  .streak-badge,
+  .celebrate-card,
+  .sparkle-star,
+  .crow-guide-idle {
+    animation: none;
+  }
+
+  /* Catch-all for everything not listed above: the crow's fly-in, milestone
+     pop-ins, Tailwind animate-* utilities (pulse, bounce, spin) and slide or
+     scale transitions. Animations jump to their final frame, so anything that
+     fades in still ends up visible. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Onboarding guide crow (points out the icon/color pickers) ─────────────── */
+@keyframes crow-fly-in {
+  0%   { transform: translateX(36px) rotate(-6deg); opacity: 0; }
+  70%  { transform: translateX(-3px) rotate(2deg);  opacity: 1; }
+  100% { transform: translateX(0) rotate(0deg);     opacity: 1; }
+}
+
+.crow-guide-enter {
+  animation: crow-fly-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes crow-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+
+.crow-guide-idle {
+  display: inline-block;
+  animation: crow-bob 2.2s ease-in-out infinite;
+}
