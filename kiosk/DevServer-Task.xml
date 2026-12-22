@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  Windows Task Scheduler XML — KinRook Dev Server
+  Imports via: schtasks /Create /XML "DevServer-Task.xml" /TN "KinRook Dev Server"
+
+  This task starts `npm run dev` at user login so the Vite server is ready
+  before the kiosk browser launches.
+
+  IMPORTANT: Update <UserId> to the actual Windows username before importing.
+  IMPORTANT: Node.js and npm must be installed and on the system PATH.
+-->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Builds KinRook and serves the production build on port 5173 at login.</Description>
+    <Author>KinRook Setup</Author>
+  </RegistrationInfo>
+
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <!-- Slight delay to let Windows settle before starting Node -->
+      <Delay>PT5S</Delay>
+    </LogonTrigger>
+  </Triggers>
+
+  <Principals>
+    <Principal id="Author">
+      <!-- CHANGE THIS to the actual Windows username -->
+      <UserId>CHANGE_ME\KioskUser</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>true</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <!-- No time limit — runs indefinitely as the server process -->
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+
+  <Actions Context="Author">
+    <Exec>
+      <Command>cmd.exe</Command>
+      <!-- Builds into kiosk-dist/ and serves it on port 5173 (vite preview). Port
+           5173 is the kiosk's origin: its IndexedDB lives there, so it must not
+           change. /c keeps the window hidden; use /k for a visible terminal. -->
+      <Arguments>/c npm run kiosk</Arguments>
+      <!-- CHANGE THIS path to match where the repo is checked out -->
+      <WorkingDirectory>C:\KinRook</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
