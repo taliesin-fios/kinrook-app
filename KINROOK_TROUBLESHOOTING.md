@@ -71,7 +71,7 @@ window — if a black screen ever recurs, the dialog text identifies the cause.
 
 Since 2026-11-03 the web version deploys itself: Cloudflare Pages project
 `kinrook` (https://kinrook.pages.dev) is connected to the project's GitHub
-repository and builds every push to `master` (`npm run build` → `dist`, `NODE_VERSION=24`).
+repository and builds every push to `main` (`npm run build` → `dist`, `NODE_VERSION=24`).
 If it is blank, check that deploy's build log in the Cloudflare dashboard
 (Workers & Pages → kinrook → Deployments) before anything else.
 
