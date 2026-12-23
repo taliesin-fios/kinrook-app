@@ -12,6 +12,7 @@ import type { Chore, ChoreFrequency } from '../../types';
 import { actingParentId, generateId, localDateStr, parseBydays } from '../../lib/utils';
 import { SettingToggle } from '../settings';
 import { textColorFor } from '../../lib/contrast';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface ChoreEditorProps {
   chore: Chore | null;
@@ -130,8 +131,9 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
     }));
   }
 
+  const { titleId, dialogProps } = useModalDialog();
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--th-border)' }}>
         <button
@@ -140,7 +142,7 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
           style={{ minHeight: 64, minWidth: 64, color: 'var(--th-text-secondary)' }}
           aria-label="Close"
         >✕</button>
-        <h2 className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+        <h2 id={titleId} className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
           {chore ? 'Edit Chore' : 'New Chore'}
         </h2>
         <button

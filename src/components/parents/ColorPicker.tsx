@@ -2,8 +2,8 @@
  * ColorPicker - palette of preset colors with an optional hex free-form input.
  * Touch target: each swatch is 56×56px.
  */
-import { useState } from 'react';
-import { PRESET_COLORS } from './pickerConstants';
+import { useId, useState } from 'react';
+import { PRESET_COLORS, PRESET_COLOR_NAMES } from './pickerConstants';
 
 interface ColorPickerProps {
   value: string;
@@ -13,6 +13,7 @@ interface ColorPickerProps {
 export function ColorPicker({ value, onChange }: ColorPickerProps) {
   const [hexInput, setHexInput] = useState('');
   const [hexError, setHexError] = useState(false);
+  const hexErrorId = useId();
 
   function handleHexCommit(raw: string) {
     const cleaned = raw.trim().replace(/^#?/, '#');
@@ -43,7 +44,7 @@ export function ColorPicker({ value, onChange }: ColorPickerProps) {
                   : undefined,
               transform: value.toLowerCase() === color ? 'scale(1.1)' : undefined,
             }}
-            aria-label={color}
+            aria-label={PRESET_COLOR_NAMES[color] ?? color}
             aria-pressed={value.toLowerCase() === color}
           />
         ))}
@@ -58,6 +59,9 @@ export function ColorPicker({ value, onChange }: ColorPickerProps) {
         <input
           type="text"
           placeholder="Custom hex, e.g. #a3e635"
+          aria-label="Custom colour as a hex code"
+          aria-invalid={hexError || undefined}
+          aria-describedby={hexError ? hexErrorId : undefined}
           value={hexInput}
           onChange={(e) => {
             setHexInput(e.target.value);
@@ -75,7 +79,7 @@ export function ColorPicker({ value, onChange }: ColorPickerProps) {
         />
       </div>
       {hexError && (
-        <p className="text-red-400 text-sm">Enter a valid 6-digit hex color (e.g. #a3e635)</p>
+        <p id={hexErrorId} role="alert" className="text-red-400 text-sm">Enter a valid 6-digit hex color (e.g. #a3e635)</p>
       )}
     </div>
   );

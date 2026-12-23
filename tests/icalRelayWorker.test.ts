@@ -198,3 +198,67 @@ describe('the relay never logs the feed URL', () => {
     expect(await resp.text()).not.toContain('SECRET-ADDRESS');
   });
 });
+
+describe('origin lock fails closed', () => {
+  it('refuses every origin when ALLOWED_ORIGINS is empty', async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal('fetch', upstream);
+    for (const empty of [{}, { ALLOWED_ORIGINS: '' }, { ALLOWED_ORIGINS: ' , ' }] as Env[]) {
+      const resp = await worker.fetch(post(FEED), empty);
+      expect(resp.status).toBe(403);
+      expect(resp.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request with no Origin header, and never fetches upstream', async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal('fetch', upstream);
+    const resp = await worker.fetch(post(FEED, { origin: null }), env);
+    expect(resp.status).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('refuses a preflight from an origin that is not allowed', async () => {
+    const resp = await worker.fetch(new Request('https://relay.example.com/ical', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' },
+    }), env);
+    expect(resp.status).toBe(403);
+    expect(resp.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+
+  it('answers a preflight from the allowed origin with CORS headers', async () => {
+    const resp = await worker.fetch(new Request('https://relay.example.com/ical', {
+      method: 'OPTIONS',
+      headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'POST' },
+    }), env);
+    expect(resp.status).toBe(204);
+    expect(resp.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+  });
+
+  it('matches origins case-insensitively and only exactly - no prefix or suffix tricks', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bodyOf(ICS)));
+    expect((await worker.fetch(post(FEED, { origin: ORIGIN.toUpperCase() }), env)).status).toBe(200);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bodyOf(ICS)));
+    for (const o of [`${ORIGIN}.evil.example`, `${ORIGIN}:8443`, 'https://evil.kinrook.example', 'null']) {
+      expect((await worker.fetch(post(FEED, { origin: o }), env)).status).toBe(403);
+    }
+  });
+
+  it('accepts any origin from a comma-separated list', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bodyOf(ICS)));
+    const two: Env = { ALLOWED_ORIGINS: `https://other.example, ${ORIGIN}` };
+    expect((await worker.fetch(post(FEED), two)).status).toBe(200);
+  });
+});
+
+describe('the shipped config', () => {
+  it('lists the KinRook site and nothing else in ALLOWED_ORIGINS', () => {
+    const toml = Object.values(import.meta.glob('../workers/ical-relay/wrangler.toml', {
+      query: '?raw', import: 'default', eager: true,
+    }) as Record<string, string>)[0];
+    const m = toml.match(/^ALLOWED_ORIGINS\s*=\s*"([^"]*)"/m);
+    expect(m?.[1]).toBe('https://kinrook.pages.dev');
+  });
+});

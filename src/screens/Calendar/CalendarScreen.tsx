@@ -222,6 +222,7 @@ function MonthView({ monthOffset, setMonthOffset, selectedDay, setSelectedDay, a
       <div className="flex items-center justify-between px-4 py-3 flex-shrink-0">
         <button
           onClick={() => { setMonthOffset((o) => o - 1); setSelectedDay(null); }}
+          aria-label="Previous month"
           className="flex items-center justify-center rounded-2xl text-2xl active:opacity-70"
           style={{ minWidth: 56, minHeight: 56, backgroundColor: 'var(--th-bg-surface)', color: 'var(--th-text-primary)' }}
         >‹</button>
@@ -241,6 +242,7 @@ function MonthView({ monthOffset, setMonthOffset, selectedDay, setSelectedDay, a
 
         <button
           onClick={() => { setMonthOffset((o) => o + 1); setSelectedDay(null); }}
+          aria-label="Next month"
           className="flex items-center justify-center rounded-2xl text-2xl active:opacity-70"
           style={{ minWidth: 56, minHeight: 56, backgroundColor: 'var(--th-bg-surface)', color: 'var(--th-text-primary)' }}
         >›</button>

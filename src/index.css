@@ -227,3 +227,16 @@ button, [role="button"] {
   display: inline-block;
   animation: crow-bob 2.2s ease-in-out infinite;
 }
+
+/* ── Keyboard focus ─────────────────────────────────────────────────────────
+   Many controls use Tailwind's focus:outline-none for touch, which also hid
+   where keyboard focus was. This sits outside Tailwind's layers, so it wins
+   over that utility, and :focus-visible keeps it off taps and clicks. Panels
+   that take focus programmatically (tabIndex -1) are left unringed. */
+:focus-visible {
+  outline: 3px solid var(--th-accent-text);
+  outline-offset: 2px;
+}
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}

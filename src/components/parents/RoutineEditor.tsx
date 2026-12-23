@@ -13,6 +13,7 @@ import { SettingToggle } from '../settings';
 import type { Chore, Routine } from '../../types';
 import { generateId } from '../../lib/utils';
 import { hasWindow, isValidHm, normaliseBringItems, MAX_BRING_ITEMS } from '../../lib/routineSchedule';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 export function RoutineEditor({
   routine, allChores, nextOrder, parentId, onSave, onCancel,
@@ -80,8 +81,9 @@ export function RoutineEditor({
     ));
   }
 
+  const { titleId, dialogProps } = useModalDialog();
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       <header
         className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0"
         style={{ borderColor: 'var(--th-border)', paddingTop: 'max(1rem, var(--sat))' }}
@@ -93,7 +95,7 @@ export function RoutineEditor({
         >
           Cancel
         </button>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+        <h1 id={titleId} className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
           {routine ? 'Edit routine' : 'New routine'}
         </h1>
         <button

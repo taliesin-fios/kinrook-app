@@ -11,6 +11,7 @@ import type { Reward, RewardCategory, RewardKind } from '../../types';
 import { GAME_MINUTES_MIN, GAME_MINUTES_MAX, GAME_MINUTES_STEP } from '../../lib/gameTime/prefs';
 import { generateId, formatPoints } from '../../lib/utils';
 import { textColorFor } from '../../lib/contrast';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface RewardEditorProps {
   reward: Reward | null;
@@ -68,8 +69,9 @@ export function RewardEditor({ reward, onSave, onCancel }: RewardEditorProps) {
     }));
   }
 
+  const { titleId, dialogProps } = useModalDialog();
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--th-border)' }}>
         <button
           onClick={onCancel}
@@ -77,7 +79,7 @@ export function RewardEditor({ reward, onSave, onCancel }: RewardEditorProps) {
           style={{ minHeight: 64, minWidth: 64, color: 'var(--th-text-secondary)' }}
           aria-label="Close"
         >✕</button>
-        <h2 className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>{reward ? 'Edit Reward' : 'New Reward'}</h2>
+        <h2 id={titleId} className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>{reward ? 'Edit Reward' : 'New Reward'}</h2>
         <button
           onClick={handleSave}
           disabled={saving}
