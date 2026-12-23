@@ -511,7 +511,7 @@ export function FamilyDashboard({ onSelectChild }: Props) {
           >
             <KinRookLogo size={40} className="flex-shrink-0" />
             <p className="text-base" style={{ color: 'var(--th-text-secondary)' }}>
-              No chores yet. Tap the 🔒 lock (top-right), enter your PIN, then go to <span className="font-semibold" style={{ color: 'var(--th-text-primary)' }}>Chores → Add Chore</span> to get started.
+              No chores yet. Tap the 🔒 lock (top-right), enter your PIN, then go to <span className="font-semibold" style={{ color: 'var(--th-text-primary)' }}>Routines → Chores & Rewards → Add Chore</span> to get started.
             </p>
           </div>
         )}

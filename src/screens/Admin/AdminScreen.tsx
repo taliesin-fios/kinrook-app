@@ -851,7 +851,7 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
       </header>
 
       {/* Banners */}
-      {pinChangedBanner && <Banner text="PIN updated successfully ✓" />}
+      {pinChangedBanner && <Banner text="PIN updated successfully ✓" green />}
 
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
 
@@ -1828,6 +1828,7 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
 function Banner({ text, green }: { text: string; green?: boolean }) {
   return (
     <div
+      role={green ? 'status' : 'alert'}
       className="mx-0 mb-2 rounded-2xl px-5 py-3 text-lg font-medium text-center"
       style={
         green
