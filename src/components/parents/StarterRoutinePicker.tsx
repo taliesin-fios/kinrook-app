@@ -5,6 +5,7 @@
  * is saved until "Create routine".
  */
 import { useRef, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useModalDialog';
 import type { Chore, FamilyMember, Routine } from '../../types';
 import {
   STARTER_PACKS, ALL_WEEK_DAYS, defaultChoice, validateChoice, buildStarterRoutine, normaliseWeekDays,
@@ -33,6 +34,8 @@ export function StarterRoutinePicker({
   const [choice, setChoice] = useState<StarterChoice | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const { saving, saveError, runSave } = useSaveAction();
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef);
   const built = useRef<{ key: string; value: ReturnType<typeof buildStarterRoutine> } | null>(null);
 
   function choose(p: StarterPack) {
@@ -67,7 +70,7 @@ export function StarterRoutinePicker({
   const btn = { minHeight: 64, backgroundColor: 'var(--th-bg-surface)', color: 'var(--th-text-secondary)' };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}
       role="dialog" aria-modal="true" aria-labelledby="starter-title">
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0"
         style={{ borderColor: 'var(--th-border)', paddingTop: 'max(1rem, var(--sat))' }}>

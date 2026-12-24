@@ -8,6 +8,7 @@
  * The physical keyboard types digits too, for the Windows desktop app.
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useFocusTrap } from '../../hooks/useModalDialog';
 import { useFamilyStore, verifyPin } from '../../store/familyStore';
 import {
   checkRecoveryCode, clearPinFailures, formatRecoveryCode, generateRecoveryCode,
@@ -74,6 +75,8 @@ export function PinGate({ initialMode = 'verify', onUnlock, onPinChanged, onCanc
   // The shake resets after 500 ms. The timer is cleared on unmount: a wrong
   // PIN followed by closing the pad within half a second otherwise set state
   // on an unmounted component (and, in tests, after the DOM was torn down).
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef);
   const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (shakeTimer.current) clearTimeout(shakeTimer.current); }, []);
 
@@ -230,6 +233,8 @@ export function PinGate({ initialMode = 'verify', onUnlock, onPinChanged, onCanc
 
   return (
     <div
+      ref={panelRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

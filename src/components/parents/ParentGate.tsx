@@ -13,7 +13,8 @@
  * tapped the lock first would choose the PIN and own the settings (deep
  * audit H8).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useModalDialog';
 import { PinGate } from './PinGate';
 import { hasPinSet } from '../../store/familyStore';
 
@@ -27,6 +28,8 @@ interface Props {
 export function ParentGate({ onUnlock, onCancel, allowSetup = false }: Props) {
   const [checking, setChecking] = useState(true);
   const [pinExists, setPinExists] = useState(true);
+  const noPinRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(noPinRef, !checking && !pinExists && !allowSetup);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +56,7 @@ export function ParentGate({ onUnlock, onCancel, allowSetup = false }: Props) {
 
   if (!pinExists && !allowSetup) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="No family PIN yet">
+      <div ref={noPinRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="No family PIN yet">
         <div className="w-full max-w-xs mx-4 flex flex-col items-center gap-5 text-center">
           <div className="text-4xl">🔒</div>
           <h2 className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>No family PIN yet</h2>

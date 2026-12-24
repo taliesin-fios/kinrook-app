@@ -12,6 +12,7 @@
  */
 import { ProofPhoto } from '../../components/shared/ProofPhoto';
 import { useState, useEffect, useRef, Fragment } from 'react';
+import { useFocusTrap } from '../../hooks/useModalDialog';
 import { useFamilyStore } from '../../store/familyStore';
 import { useChoreStore } from '../../store/choreStore';
 import { localDateStr, formatPoints } from '../../lib/utils';
@@ -105,6 +106,8 @@ export function ChoresScreen() {
   // Escape closes the note sheet like Skip, but keeps the undo toast: a
   // keyboard user may still want to take the tick back.
   useEscapeKey(() => setNoteSheetOpen(false), noteSheetOpen);
+  const noteSheetRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(noteSheetRef, noteSheetOpen && !!undoToast);
   const [photoSaving,   setPhotoSaving]   = useState(false);
   // Catch up starts closed on every visit: a clean list each morning is the
   // entire point, and persisting it open would undo that.
@@ -786,6 +789,8 @@ export function ChoresScreen() {
           onClick={() => { setNoteSheetOpen(false); setUndoToast(null); }}
         >
           <div
+            ref={noteSheetRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={`Note for ${undoToast.choreName}`}
@@ -1135,6 +1140,8 @@ function KidChoresView({
   onOpenCamera?: () => void;
   photoSaving: boolean;
 }) {
+  const kidNoteSheetRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(kidNoteSheetRef, noteSheetOpen && !!undoToast);
   const childColor = activeChild.color;
   const allDone    = totalCount > 0 && doneCount === totalCount;
   const [catchUpOpen, setCatchUpOpen] = useState(false);
@@ -1337,7 +1344,7 @@ function KidChoresView({
       {/* Note sheet */}
       {noteSheetOpen && undoToast && (
         <div className="fixed inset-0 flex items-end" style={{ zIndex: 60, backgroundColor: 'rgba(0,0,0,0.6)' }} onClick={() => { setNoteSheetOpen(false); }}>
-          <div role="dialog" aria-modal="true" aria-label="How did it go?" className="w-full rounded-t-3xl p-5 space-y-4" style={{ backgroundColor: 'var(--th-bg-surface)' }} onClick={(e) => e.stopPropagation()}>
+          <div ref={kidNoteSheetRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="How did it go?" className="w-full rounded-t-3xl p-5 space-y-4" style={{ backgroundColor: 'var(--th-bg-surface)' }} onClick={(e) => e.stopPropagation()}>
             <p className="text-lg font-bold" style={{ color: 'var(--th-text-primary)' }}>📝 How did it go?</p>
             <textarea aria-label="Note (optional)" value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="Tell us how it went! (optional)" rows={3} autoFocus
               className="w-full rounded-2xl px-4 py-3 text-base resize-none focus:outline-none"

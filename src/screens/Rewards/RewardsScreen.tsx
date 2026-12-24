@@ -2,12 +2,12 @@
  * RewardsScreen - reward catalogue with confirmation bottom sheet before redeeming.
  * Pending redemptions are shown until a parent approves or rejects them.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useFamilyStore } from '../../store/familyStore';
 import { useChoreStore } from '../../store/choreStore';
 import { useAgeGroup } from '../../hooks/useAgeGroup';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { useModalDialog } from '../../hooks/useModalDialog';
+import { useFocusTrap, useModalDialog } from '../../hooks/useModalDialog';
 import { speak } from '../../lib/speech';
 import { rewardsForChild } from '../../lib/rewards';
 import { formatPoints } from '../../lib/utils';
@@ -47,6 +47,9 @@ export function RewardsScreen() {
   // per mode but the state lives here). Disabled mid-submit so a keypress can't
   // dismiss an in-flight request. Must run before the early return below.
   useEscapeKey(() => setPendingClaim(null), !!pendingClaim && !submitting);
+  // Keeps Tab inside the confirm sheet while it is open. Also above the early return.
+  const claimSheetRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(claimSheetRef, !!pendingClaim);
 
   const activeChild = members.find((m) => m.id === activeChildId);
   if (!activeChild) return null;
@@ -464,6 +467,8 @@ export function RewardsScreen() {
           onClick={() => setPendingClaim(null)}
         >
           <div
+            ref={claimSheetRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={`Get ${confirmReward.title}?`}
