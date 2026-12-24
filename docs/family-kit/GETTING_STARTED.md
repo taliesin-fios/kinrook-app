@@ -7,7 +7,7 @@ KinRook is a free family calendar and chore chart for a shared screen at home: a
 - **On any device:** go to **https://kinrook.pages.dev** in Chrome, Edge or Safari. To install it like an app:
   - **Phone or tablet:** choose **Add to Home Screen**.
   - **Computer:** use the browser's **Install** option.
-- **Windows desktop app:** [INSTALLER LINK — to be added]. It suits a computer that stays on as a family display.
+- **Windows desktop app:** an installer isn't published yet, so use the website for now.
 
 ## 2. Set up your family (about 5 minutes)
 
@@ -49,4 +49,4 @@ KinRook keeps your family's data only on this device. Clearing the browser or re
 
 ## 6. Need help?
 
-For more detail on any of this, see the [Parent guide](PARENT_GUIDE.md). For help, see [Report a problem](REPORT_A_PROBLEM.md), or email **[KINROOK SUPPORT EMAIL — not created yet]**.
+For more detail on any of this, see the [Parent guide](PARENT_GUIDE.md). For help, see [Report a problem](REPORT_A_PROBLEM.md).

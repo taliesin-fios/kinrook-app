@@ -134,4 +134,4 @@ To switch to another child, tap your own picture at the top of your screen and c
 
 ## Need help?
 
-See [Report a problem](REPORT_A_PROBLEM.md), or email **[KINROOK SUPPORT EMAIL — not created yet]**.
+See [Report a problem](REPORT_A_PROBLEM.md).

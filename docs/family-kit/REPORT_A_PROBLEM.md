@@ -1,17 +1,23 @@
 # Report a problem
 
-KinRook is made by one family and shared for free, so help comes by email and may take a few days.
+KinRook is made by one family and shared for free, so a reply may take a few days.
 
-**Email:** [KINROOK SUPPORT EMAIL — not created yet]
+**Where:** [KinRook's GitHub issues page](https://github.com/taliesin-fios/kinrook-app/issues). Choose **New issue** and describe the problem. You need a free GitHub account.
+
+**Everything you post there is public.** Please leave out:
+
+- your family's names and photos
+- calendar links (anyone who has a private calendar link can read that calendar)
+- your PIN and recovery code
 
 ## What to include
 
 1. **What you were doing**, and what happened instead.
 2. **Your device and how you use KinRook:** the website in a browser (which one?), the Windows app, or Android.
 3. **When it started**, and whether it happens every time.
-4. **A screenshot**, if you can take one. Check that it doesn't show anything private.
+4. **A screenshot**, if you can take one. Check that it doesn't show names, photos or anything else private.
 
-**Please don't send a backup file** unless we ask for one. It contains your children's names and chore history.
+**Never post a backup file.** It contains your children's names and chore history.
 
 ## Quick fixes to try first
 
@@ -22,4 +28,4 @@ KinRook is made by one family and shared for free, so help comes by email and ma
 
 ## Feature ideas
 
-Ideas are welcome at the same address. Tell us what your family was trying to do.
+Ideas are welcome on the same page. Tell us what your family was trying to do.
