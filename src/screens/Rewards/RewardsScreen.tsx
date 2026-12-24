@@ -7,6 +7,7 @@ import { useFamilyStore } from '../../store/familyStore';
 import { useChoreStore } from '../../store/choreStore';
 import { useAgeGroup } from '../../hooks/useAgeGroup';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { speak } from '../../lib/speech';
 import { rewardsForChild } from '../../lib/rewards';
 import { formatPoints } from '../../lib/utils';
@@ -463,6 +464,9 @@ export function RewardsScreen() {
           onClick={() => setPendingClaim(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Get ${confirmReward.title}?`}
             className="w-full rounded-t-3xl px-6 pt-6 pb-8 space-y-5"
             style={{ backgroundColor: 'var(--th-bg-surface)' }}
             onClick={(e) => e.stopPropagation()}
@@ -535,11 +539,12 @@ import type { Reward } from '../../types';
 function LittleConfirmSheet({ reward, color, submitting, onCancel, onConfirm }: {
   reward: Reward; color: string; submitting: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
+  const { titleId, dialogProps } = useModalDialog();
   return (
     <div className="fixed inset-0 z-50 flex items-end" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }} onClick={onCancel}>
-      <div className="w-full rounded-t-3xl px-6 pt-6 pb-10 flex flex-col items-center gap-6" style={{ backgroundColor: 'var(--th-bg-surface)' }} onClick={(e) => e.stopPropagation()}>
-        <span style={{ fontSize: 96, lineHeight: 1 }}>{reward.icon}</span>
-        <p className="text-3xl font-bold text-center" style={{ color: 'var(--th-text-primary)' }}>{reward.title}</p>
+      <div {...dialogProps} className="w-full rounded-t-3xl px-6 pt-6 pb-10 flex flex-col items-center gap-6" style={{ backgroundColor: 'var(--th-bg-surface)' }} onClick={(e) => e.stopPropagation()}>
+        <span aria-hidden="true" style={{ fontSize: 96, lineHeight: 1 }}>{reward.icon}</span>
+        <p id={titleId} className="text-3xl font-bold text-center" style={{ color: 'var(--th-text-primary)' }}>{reward.title}</p>
         <p className="text-xl text-center" style={{ color: 'var(--th-text-secondary)' }}>Go ask if it's OK!</p>
         <div className="flex gap-4 w-full">
           <button onClick={onCancel} className="flex-1 rounded-2xl text-xl font-semibold active:opacity-70" style={{ minHeight: 80, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-secondary)' }}>
@@ -557,12 +562,13 @@ function LittleConfirmSheet({ reward, color, submitting, onCancel, onConfirm }: 
 function KidConfirmSheet({ reward, points, color, submitting, onCancel, onConfirm }: {
   reward: Reward; points: number; color: string; submitting: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
+  const { titleId, dialogProps } = useModalDialog();
   return (
     <div className="fixed inset-0 z-50 flex items-end" style={{ backgroundColor: 'rgba(0,0,0,0.65)' }} onClick={onCancel}>
-      <div className="w-full rounded-t-3xl px-6 pt-6 pb-8 space-y-5" style={{ backgroundColor: 'var(--th-bg-surface)' }} onClick={(e) => e.stopPropagation()}>
+      <div {...dialogProps} className="w-full rounded-t-3xl px-6 pt-6 pb-8 space-y-5" style={{ backgroundColor: 'var(--th-bg-surface)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-col items-center gap-2">
-          <span style={{ fontSize: 72, lineHeight: 1 }}>{reward.icon}</span>
-          <p className="text-2xl font-bold text-center" style={{ color: 'var(--th-text-primary)' }}>{reward.title}</p>
+          <span aria-hidden="true" style={{ fontSize: 72, lineHeight: 1 }}>{reward.icon}</span>
+          <p id={titleId} className="text-2xl font-bold text-center" style={{ color: 'var(--th-text-primary)' }}>{reward.title}</p>
         </div>
         <div className="flex gap-3">
           <div className="flex-1 flex flex-col items-center gap-1 rounded-2xl py-3" style={{ backgroundColor: 'var(--th-bg-surface-raised)' }}>

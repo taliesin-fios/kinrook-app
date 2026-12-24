@@ -111,13 +111,23 @@ function splitList(raw: string | undefined): string[] {
  * script with curl. The controls that actually matter are the SSRF denylist,
  * the optional feed-host allowlist and the rate limiter.
  *
+ * Fails closed: an empty or unset ALLOWED_ORIGINS allows no origin at all,
+ * and a request that carries no Origin header is refused. A browser always
+ * sends Origin on the cross-origin POST the app makes, so the only callers a
+ * missing header turns away are scripts - which could forge one, but then at
+ * least have to name an origin the operator chose.
+ *
  * The Electron origin must never appear in ALLOWED_ORIGINS: the desktop build
  * fetches through its own main process and never calls this. If it ever shows
  * up here, the bridge branch in ical.ts has broken.
  */
+export function originAllowed(origin: string | null, env: Env): boolean {
+  if (!origin) return false;
+  return splitList(env.ALLOWED_ORIGINS).includes(origin.toLowerCase());
+}
+
 function corsHeaders(origin: string | null, env: Env): Record<string, string> {
-  const allowed = splitList(env.ALLOWED_ORIGINS);
-  if (!origin || (allowed.length > 0 && !allowed.includes(origin.toLowerCase()))) return {};
+  if (!origin || !originAllowed(origin, env)) return {};
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -194,16 +204,16 @@ export default {
     const origin = request.headers.get('Origin');
     const cors = corsHeaders(origin, env);
 
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: cors });
-    }
-
-    // An origin that was offered but not allowed gets no CORS headers, so the
-    // browser rejects the response regardless of what we return. Say so
-    // plainly rather than pretending to serve it.
-    if (origin && Object.keys(cors).length === 0) {
+    // Checked before anything else, preflight included. An origin that is not
+    // on the list - or no Origin at all, or an empty list - gets a plain 403
+    // with no CORS headers, so the browser refuses the response as well.
+    if (!originAllowed(origin, env)) {
       log('bad_origin');
       return json({ error: 'Origin not allowed.' }, 403, {});
+    }
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
     }
 
     const url = new URL(request.url);

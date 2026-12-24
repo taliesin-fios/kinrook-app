@@ -14,15 +14,15 @@ KinRook is a free family calendar and chore chart for a shared screen at home: a
 1. Add the grown-ups and the children. Each child picks an icon and a colour.
 2. Choose a **parent PIN**. Children can use KinRook freely; the PIN guards the settings.
 3. **Write down the recovery code** KinRook shows you, and keep it somewhere safe, like on the fridge or in your wallet. It is the only way back into the settings if you forget the PIN.
-4. Add a few chores and rewards. You can change all of this later in **Admin**.
+4. Add a few chores and rewards. You can change all of this later in **Family Settings** (tap the 🔒 lock in the top-right corner and enter your PIN).
 
 ## 3. Add your calendars
 
-Go to **Admin → Calendars → + Add Calendar**.
+Go to **Family Settings → Calendar → Calendars → + Add Calendar**.
 
 - **Calendar link (iCal) — recommended.**
   - **School, club or sports team calendars:** look for "Subscribe", "iCal" or "Add to calendar" on the calendar's web page. Copy the link and paste it into KinRook.
-  - **Your own Google calendar:** Google Calendar → Settings → your calendar → **Secret address in iCal format**.
+  - **Your own Google calendar:** Google Calendar → Settings → your calendar → **Integrate calendar** → **Secret address in iCal format**.
   - **Apple iCloud calendars:** share the calendar as a public calendar to get a link.
 
   Some calendar services don't let web browsers read their links. If a calendar won't load on the web version, it will work in the Windows app.
@@ -36,17 +36,17 @@ Go to **Admin → Calendars → + Add Calendar**.
 
 - Children tap their picture to see today's chores, then tap a chore when it's done. Some chores can ask for a photo.
 - Points add up toward rewards that you set.
-- Grown-ups approve chores and rewards in **Admin** with the PIN.
+- Grown-ups approve chores and rewards in **Family Settings** with the PIN.
 
 ## 5. Keep a backup
 
 KinRook keeps your family's data only on this device. Clearing the browser or resetting the device would lose it.
 
-- **Admin → Data & Advanced → Export family data** saves a backup file. Do this now and then; KinRook reminds you.
+- **Family Settings → Device & Data → Data & Advanced → Export family data** saves a backup file. Do this now and then; KinRook reminds you after two weeks.
 - The Windows app also saves a backup by itself every week.
 - **Import from backup** restores a backup file on a new device.
-- Photos can make backups large. Turn off **Include photo proof in the export** for a smaller file, or set **Photo proof** to keep photos for 30 or 90 days.
+- Photos can make backups large. Turn off **Include photo proof in the export** for a smaller file, or set **Photo proof** to keep photos for 30 days, 90 days or 1 year.
 
 ## 6. Need help?
 
-See [Report a problem](REPORT_A_PROBLEM.md), or email **[KINROOK SUPPORT EMAIL — not created yet]**.
+For more detail on any of this, see the [Parent guide](PARENT_GUIDE.md). For help, see [Report a problem](REPORT_A_PROBLEM.md), or email **[KINROOK SUPPORT EMAIL — not created yet]**.

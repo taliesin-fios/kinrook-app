@@ -149,6 +149,8 @@ describe('keyboard entry (Windows desktop)', () => {
     for (const key of ['2', '4', '6', '8']) {
       await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key })); });
     }
-    await waitFor(() => expect(onUnlock).toHaveBeenCalledTimes(1));
+    // The unlock runs several IndexedDB calls; a busy CI runner once took
+    // longer than waitFor's 1 s default here, so allow a few seconds.
+    await waitFor(() => expect(onUnlock).toHaveBeenCalledTimes(1), { timeout: 5000 });
   });
 });

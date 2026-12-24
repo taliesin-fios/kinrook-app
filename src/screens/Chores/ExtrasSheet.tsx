@@ -17,6 +17,8 @@ import { useState } from 'react';
 import type { Chore, FamilyMember } from '../../types';
 import { EXTRA_TITLE_MAX } from '../../lib/extrasPrefs';
 import { textOn, textColorFor } from '../../lib/contrast';
+import { useModalDialog } from '../../hooks/useModalDialog';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 export function ExtrasSheet({
   child, offers, canDescribe, onClaim, onDescribe, onClose,
@@ -32,6 +34,8 @@ export function ExtrasSheet({
   const [describing, setDescribing] = useState(false);
   const [text, setText] = useState('');
   const trimmed = text.trim();
+  const { titleId, dialogProps } = useModalDialog();
+  useEscapeKey(onClose);
 
   return (
     <div
@@ -40,12 +44,13 @@ export function ExtrasSheet({
       onClick={onClose}
     >
       <div
+        {...dialogProps}
         className="w-full rounded-t-3xl p-5 space-y-3 max-h-[85vh] overflow-y-auto"
         style={{ backgroundColor: 'var(--th-bg-surface)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <p className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+          <p id={titleId} className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
             🎁 Extra jobs
           </p>
           <button

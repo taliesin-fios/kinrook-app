@@ -244,7 +244,12 @@ function StepLayout({
       <div className="px-8 pt-6 pb-3 flex-shrink-0">
         <div className="flex items-center gap-3 mb-1">
           {onBack && (
-            <button onClick={onBack} className="text-2xl active:opacity-60" style={{ color: 'var(--th-text-muted)' }}>‹</button>
+            <button
+              onClick={onBack}
+              aria-label="Back"
+              className="flex items-center justify-center rounded-xl text-2xl active:opacity-60"
+              style={{ minWidth: 44, minHeight: 44, color: 'var(--th-text-muted)' }}
+            >‹</button>
           )}
           <span className="text-sm font-medium" style={{ color: 'var(--th-text-muted)' }}>
             Step {step} of {total}
@@ -651,6 +656,7 @@ export function OnboardingScreen({ onComplete }: Props) {
                         <button
                           key={opt.value}
                           onClick={() => updateChild(i, { ...c, ageGroup: opt.value })}
+                          aria-pressed={sel}
                           className="flex-1 flex flex-col items-center gap-1 rounded-2xl py-3 px-1 transition-all active:scale-95 text-center"
                           style={{
                             minHeight: 88,
@@ -659,8 +665,11 @@ export function OnboardingScreen({ onComplete }: Props) {
                           }}
                         >
                           <span className="text-3xl">{opt.emoji}</span>
-                          <span className="text-sm font-bold" style={{ color: sel ? c.color : 'var(--th-text-primary)' }}>{opt.label}</span>
-                          <span className="text-xs leading-tight" style={{ color: 'var(--th-text-muted)' }}>{opt.sub}</span>
+                          {/* Selection is shown by the ring and tint. The text stays in theme
+                              colours: the child's own colour, or muted grey on that tint, can
+                              fall below readable contrast. */}
+                          <span className="text-sm font-bold" style={{ color: 'var(--th-text-primary)' }}>{opt.label}</span>
+                          <span className="text-xs leading-tight" style={{ color: sel ? 'var(--th-text-primary)' : 'var(--th-text-muted)' }}>{opt.sub}</span>
                         </button>
                       );
                     })}
