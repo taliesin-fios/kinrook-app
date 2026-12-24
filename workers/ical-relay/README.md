@@ -7,8 +7,14 @@ build, so iCloud and Google ICS subscriptions work outside the desktop app.
 means it will fetch any public host. That is a deliberate default — a
 hard-coded allowlist would block the school and sports-league feeds families
 actually subscribe to — but it does mean an unrestricted deployment can be used
-as an open proxy billed to your account. Set `ALLOWED_ORIGINS`, and set
-`ALLOWED_FEED_HOSTS` too unless you know you need arbitrary feeds.
+as an open proxy billed to your account. Set `ALLOWED_FEED_HOSTS` too unless
+you know you need arbitrary feeds.
+
+`ALLOWED_ORIGINS` fails closed: left empty, the relay answers every request
+with 403, and a request with no `Origin` header is always refused. List your
+deployed PWA origin there (the shipped value is `https://kinrook.pages.dev`).
+The Android app calls from `https://localhost`; add it only if the Android
+build sets `VITE_ICAL_RELAY_URL`.
 
 ## Why it exists
 
@@ -97,7 +103,7 @@ there is no parameter to slip a URL into without editing its signature.
 
 | Layer | What it stops | What it does not |
 |---|---|---|
-| `ALLOWED_ORIGINS` | casual embedding in someone else's page | **nothing against a non-browser client** — `Origin` is trivially forged. Not a security control. |
+| `ALLOWED_ORIGINS` (fails closed; missing `Origin` refused) | casual embedding in someone else's page, and scripts that send no `Origin` | **nothing against a non-browser client that forges one** — `Origin` is trivially forged. Not a security control. |
 | SSRF denylist (always on) | loopback, LAN, link-local and the cloud metadata endpoint, on the initial URL **and every redirect hop** | a determined DNS-rebinding attacker, who would need a resolve-then-pin fetch |
 | `ALLOWED_FEED_HOSTS` | the relay being useful to anyone as a general proxy | nothing, while it is empty |
 | Rate limiting | scripted abuse | a slow distributed caller |

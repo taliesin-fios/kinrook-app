@@ -18,8 +18,10 @@ workers_dev = true
 enabled = false
 
 [vars]
-# Origins allowed to call the relay. Empty allows any origin, which is fine
-# for a private deployment but means a stranger's page could embed it.
+# Origins allowed to call the relay, comma-separated. Fails closed: empty
+# allows no origin, and requests with no Origin header are refused. The
+# Android app's WebView calls from https://localhost - add it here only if the
+# Android build is configured with VITE_ICAL_RELAY_URL.
 # Never add the Electron origin (http://localhost:4173) - the desktop build
 # fetches through its own main process and must never reach this Worker.
 ALLOWED_ORIGINS = "https://kinrook.pages.dev"

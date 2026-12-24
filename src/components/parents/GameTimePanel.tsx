@@ -22,6 +22,7 @@ import { GAME_TIME_ADJUST_MAX } from '../../lib/gameTime/prefs';
 import { availableProviders, GAME_TIME_PROVIDERS } from '../../lib/gameTime/providers';
 import type { FamilyMember } from '../../types';
 import { textColorFor } from '../../lib/contrast';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface Props {
   child: FamilyMember;
@@ -122,8 +123,9 @@ export function GameTimePanel({ child, parentId, onClose }: Props) {
     );
   }
 
+  const { titleId, dialogProps } = useModalDialog();
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--th-border)' }}>
         <button
           onClick={onClose}
@@ -131,7 +133,7 @@ export function GameTimePanel({ child, parentId, onClose }: Props) {
           style={{ minHeight: 64, minWidth: 64, color: 'var(--th-text-secondary)' }}
           aria-label="Close"
         >✕</button>
-        <h2 className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+        <h2 id={titleId} className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
           {child.icon} {child.name}
         </h2>
         <span style={{ minWidth: 64 }} />

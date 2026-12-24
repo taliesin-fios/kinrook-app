@@ -19,6 +19,23 @@ export const PRESET_COLORS = [
   '#14b8a6', // teal
 ];
 
+/** Spoken names for the preset swatches, so a screen reader says "Orange"
+ *  rather than reading out a hex code. */
+export const PRESET_COLOR_NAMES: Record<string, string> = {
+  '#f97316': 'Orange',
+  '#ec4899': 'Pink',
+  '#22c55e': 'Green',
+  '#3b82f6': 'Blue',
+  '#8b5cf6': 'Purple',
+  '#ef4444': 'Red',
+  '#eab308': 'Yellow',
+  '#06b6d4': 'Cyan',
+  '#6366f1': 'Indigo',
+  '#84cc16': 'Lime',
+  '#f43f5e': 'Rose',
+  '#14b8a6': 'Teal',
+};
+
 export const PRESET_ICONS = [
   // People
   '👧', '👦', '🧒', '👩', '👨', '🧑', '👴', '👵',

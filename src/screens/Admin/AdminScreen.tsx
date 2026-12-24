@@ -72,6 +72,7 @@ import {
 } from '../../lib/calendarPosition';
 import { scrollBehavior } from '../../lib/motion';
 import { textOn, textColorFor } from '../../lib/contrast';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface AdminScreenProps {
   onClose: () => void;
@@ -97,6 +98,7 @@ type AdminView =
   | 'changingPin';
 
 export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: AdminScreenProps) {
+  const { titleId, dialogProps } = useModalDialog();
   // ── Family store ───────────────────────────────────────────────────────────
   const members = useFamilyStore((s) => s.members);
   const activeChildId = useFamilyStore((s) => s.activeChildId);
@@ -831,9 +833,9 @@ export function AdminScreen({ onClose, onViewAsChild, onErased = reloadPage }: A
   );
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-40 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--th-border)', paddingTop: 'max(1rem, var(--sat))' }}>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+        <h1 id={titleId} className="text-2xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
           Family Settings
           {pendingCount > 0 && (
             <span className="ml-2 text-sm font-bold text-white rounded-full px-2 py-0.5" style={{ backgroundColor: 'var(--th-accent)' }}>

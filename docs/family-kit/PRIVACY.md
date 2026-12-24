@@ -44,8 +44,8 @@ KinRook is made for families to use together at home. Children's information is 
 
 ## Deleting your data
 
-- **Admin → Data & Advanced → Erase all data on this device** removes everything KinRook stored in the app on that device. It does not delete backup files, including the Windows app's automatic ones (see below). It asks for the PIN and for the word ERASE first.
-- **Admin → Data & Advanced → Photo proof** sets how long photos are kept.
+- **Family Settings → Device & Data → Data & Advanced → Erase all data on this device** removes everything KinRook stored in the app on that device. It does not delete backup files, including the Windows app's automatic ones (see below). It asks for the PIN and for the word ERASE first.
+- **Family Settings → Device & Data → Data & Advanced → Photo proof** sets how long photos are kept.
 - Backup files are yours to delete. The Windows app also saves backups by itself, every week and before an import, in the `backups` folder inside its data folder (`%APPDATA%\kinrook\backups`, or `%APPDATA%\famcal\backups` on older installs). Delete those files too if you want nothing left.
 - To remove Google's access, delete the Google calendar in KinRook, or remove KinRook from your Google account's security settings.
 

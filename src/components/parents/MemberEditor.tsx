@@ -10,6 +10,7 @@ import { CAREGIVER_LABELS } from '../../types';
 import { ColorPicker } from './ColorPicker';
 import { IconPicker } from './IconPicker';
 import { generateId } from '../../lib/utils';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface MemberEditorProps {
   member: FamilyMember | null;
@@ -63,8 +64,9 @@ export function MemberEditor({ member, onSave, onCancel }: MemberEditorProps) {
     { key: 'icon', label: 'Icon', emoji: '😀' },
   ];
 
+  const { titleId, dialogProps } = useModalDialog();
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--th-border)' }}>
         <button
@@ -77,7 +79,7 @@ export function MemberEditor({ member, onSave, onCancel }: MemberEditorProps) {
         </button>
         <div className="flex items-center gap-3">
           <span className="text-3xl">{icon}</span>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+          <h2 id={titleId} className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
             {isNew ? 'Add Member' : `Edit ${member!.name}`}
           </h2>
         </div>

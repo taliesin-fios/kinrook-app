@@ -15,6 +15,7 @@ import { connectGoogle, googleUnavailableReason, isGoogleConnected as hasGoogleC
 import type { CalendarSource, CalendarSourceType } from '../../types';
 import { generateId } from '../../lib/utils';
 import { validateFeedUrl, normalizeFeedUrl, calendarRelayHost } from '../../lib/calendarProviders/ical';
+import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface Props {
   source: CalendarSource | null;
@@ -112,8 +113,9 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
     }
   }
 
+  const { titleId, dialogProps } = useModalDialog();
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
+    <div {...dialogProps} className="fixed inset-0 z-50 flex flex-col" style={{ backgroundColor: 'var(--th-bg-page)' }}>
       <header className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--th-border)' }}>
         <button
           onClick={onCancel}
@@ -121,7 +123,7 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
           style={{ minHeight: 64, minWidth: 64, color: 'var(--th-text-secondary)' }}
           aria-label="Close"
         >✕</button>
-        <h2 className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
+        <h2 id={titleId} className="text-xl font-bold" style={{ color: 'var(--th-text-primary)' }}>
           {source ? 'Edit Calendar' : 'Add Calendar'}
         </h2>
         {!isGoogleConnected && !isStub && type !== 'google' && (
