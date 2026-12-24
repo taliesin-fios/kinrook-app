@@ -51,4 +51,4 @@ KinRook is made for families to use together at home. Children's information is 
 
 ## Questions
 
-Email **[KINROOK SUPPORT EMAIL — not created yet]**.
+Ask on [KinRook's GitHub issues page](https://github.com/taliesin-fios/kinrook-app/issues). You need a free GitHub account, and anything you post there is public, so leave out names, photos and calendar links.
