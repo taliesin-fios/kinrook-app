@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { useSaveAction } from '../../hooks/useSaveAction';
-import { SaveErrorNotice } from './SaveErrorNotice';
+import { FormErrorNotice, SaveErrorNotice } from './SaveErrorNotice';
 import type { FamilyMember, MemberRole, AgeGroup, CaregiverLabel } from '../../types';
 import { CAREGIVER_LABELS } from '../../types';
 import { ColorPicker } from './ColorPicker';
@@ -92,6 +92,7 @@ export function MemberEditor({ member, onSave, onCancel }: MemberEditorProps) {
           Save
         </button>
       </header>
+      <FormErrorNotice message={nameError} />
       <SaveErrorNotice message={saveError} />
 
       {/* Preview strip */}
@@ -155,7 +156,6 @@ export function MemberEditor({ member, onSave, onCancel }: MemberEditorProps) {
                   outlineColor: color,
                 }}
               />
-              {nameError && <p className="text-red-400 text-sm">{nameError}</p>}
             </div>
 
             {/* Role toggle */}

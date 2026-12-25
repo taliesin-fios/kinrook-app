@@ -6,6 +6,9 @@
  * preserves: 'lg' for short labels like "80%", 'md' for wordier ones like
  * "⬆️ Above profiles".
  *
+ * Choices that do not fit on one line wrap, so none ends up off the edge of a
+ * phone.
+ *
  * `minHeight: 64` matches the rest of the kid-reachable controls in the app.
  */
 interface SegmentedControlProps<T extends string | number> {
@@ -22,7 +25,7 @@ export function SegmentedControl<T extends string | number>({
   options, value, onChange, size = 'md', ariaLabel,
 }: SegmentedControlProps<T>) {
   return (
-    <div className="flex gap-2" role="radiogroup" aria-label={ariaLabel}>
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={ariaLabel}>
       {options.map((opt) => {
         const selected = opt.value === value;
         return (
