@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { useFamilyStore } from '../../store/familyStore';
 import type { Event } from '../../types';
 import { generateId } from '../../lib/utils';
+import { FormErrorNotice } from './SaveErrorNotice';
+import { SettingToggle } from '../settings';
 import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface Props {
@@ -168,6 +170,8 @@ export function EventEditor({ event, onSave, onCancel }: Props) {
         >Save</button>
       </header>
 
+      <FormErrorNotice message={error} />
+
       <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
 
         {/* Title */}
@@ -188,28 +192,15 @@ export function EventEditor({ event, onSave, onCancel }: Props) {
           />
         </div>
 
-        {/* All-day toggle */}
-        <div className="flex items-center justify-between rounded-2xl px-5" style={{ minHeight: 72, backgroundColor: 'var(--th-bg-surface)' }}>
-          <span className="text-xl font-medium" style={{ color: 'var(--th-text-primary)' }}>All day</span>
-          <button
-            onClick={() => setAllDay((v) => !v)}
-            className="relative flex-shrink-0 transition-colors rounded-full"
-            style={{ width: 56, height: 32, backgroundColor: allDay ? 'var(--th-accent)' : 'var(--th-bg-surface-raised)' }}
-            aria-label="Toggle all day"
-          >
-            <span
-              className="absolute top-1 transition-all rounded-full bg-white"
-              style={{ width: 24, height: 24, left: allDay ? 28 : 4 }}
-            />
-          </button>
-        </div>
+        <SettingToggle label="All day" checked={allDay} onToggle={() => setAllDay((v) => !v)} />
 
         {/* Start */}
         <div className="flex flex-col gap-2">
           <label className="text-base font-medium" style={{ color: 'var(--th-text-secondary)' }}>Start</label>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <input
               type="date"
+              aria-label="Start date"
               value={startDate}
               onChange={(e) => changeStartDate(e.target.value)}
               className="flex-1 rounded-2xl px-5 py-4 text-xl focus:outline-none"
@@ -223,13 +214,15 @@ export function EventEditor({ event, onSave, onCancel }: Props) {
             {!allDay && (
               <input
                 type="time"
+                aria-label="Start time"
                 value={startTime}
                 onChange={(e) => changeStartTime(e.target.value)}
-                className="rounded-2xl px-4 py-4 text-xl focus:outline-none"
+                className="flex-1 rounded-2xl px-4 py-4 text-xl focus:outline-none"
                 style={{
                   minHeight: 72,
                   backgroundColor: 'var(--th-bg-input)',
                   color: 'var(--th-text-primary)',
+                  colorScheme: 'dark',
                 }}
               />
             )}
@@ -239,9 +232,10 @@ export function EventEditor({ event, onSave, onCancel }: Props) {
         {/* End */}
         <div className="flex flex-col gap-2">
           <label className="text-base font-medium" style={{ color: 'var(--th-text-secondary)' }}>End</label>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <input
               type="date"
+              aria-label="End date"
               value={endDate}
               min={startDate}
               onChange={(e) => { setEndDate(e.target.value); setError(''); }}
@@ -256,13 +250,15 @@ export function EventEditor({ event, onSave, onCancel }: Props) {
             {!allDay && (
               <input
                 type="time"
+                aria-label="End time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="rounded-2xl px-4 py-4 text-xl focus:outline-none"
+                className="flex-1 rounded-2xl px-4 py-4 text-xl focus:outline-none"
                 style={{
                   minHeight: 72,
                   backgroundColor: 'var(--th-bg-input)',
                   color: 'var(--th-text-primary)',
+                  colorScheme: 'dark',
                 }}
               />
             )}
@@ -311,9 +307,6 @@ export function EventEditor({ event, onSave, onCancel }: Props) {
           />
         </div>
 
-        {error && (
-          <p className="text-red-400 text-base font-medium text-center">{error}</p>
-        )}
       </div>
     </div>
   );

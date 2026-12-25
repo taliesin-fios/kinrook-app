@@ -3,7 +3,7 @@
  */
 import { useState } from 'react';
 import { useSaveAction } from '../../hooks/useSaveAction';
-import { SaveErrorNotice } from './SaveErrorNotice';
+import { FormErrorNotice, SaveErrorNotice } from './SaveErrorNotice';
 import { IconPicker } from './IconPicker';
 import { useFamilyStore } from '../../store/familyStore';
 import { REWARD_CATEGORIES } from '../../types';
@@ -11,6 +11,7 @@ import type { Reward, RewardCategory, RewardKind } from '../../types';
 import { GAME_MINUTES_MIN, GAME_MINUTES_MAX, GAME_MINUTES_STEP } from '../../lib/gameTime/prefs';
 import { generateId, formatPoints } from '../../lib/utils';
 import { textColorFor } from '../../lib/contrast';
+import { SettingToggle } from '../settings';
 import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface RewardEditorProps {
@@ -87,6 +88,7 @@ export function RewardEditor({ reward, onSave, onCancel }: RewardEditorProps) {
           style={{ minHeight: 64, backgroundColor: 'var(--th-accent)' }}
         >Save</button>
       </header>
+      <FormErrorNotice message={titleError} />
       <SaveErrorNotice message={saveError} />
 
       <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
@@ -134,7 +136,6 @@ export function RewardEditor({ reward, onSave, onCancel }: RewardEditorProps) {
               color: 'var(--th-text-primary)',
             }}
           />
-          {titleError && <p className="text-red-400 text-sm">{titleError}</p>}
         </div>
 
         {/* What they get */}
@@ -299,22 +300,7 @@ export function RewardEditor({ reward, onSave, onCancel }: RewardEditorProps) {
           )}
         </div>
 
-        {/* Active toggle */}
-        <div className="flex items-center justify-between rounded-2xl px-5" style={{ minHeight: 72, backgroundColor: 'var(--th-bg-surface)' }}>
-          <p className="text-lg font-medium" style={{ color: 'var(--th-text-primary)' }}>Show to kids</p>
-          <button
-            onClick={() => setActive((p) => !p)}
-            className="rounded-full transition-colors flex-shrink-0"
-            style={{ width: 56, height: 32, backgroundColor: active ? 'var(--th-accent)' : 'var(--th-bg-surface-raised)', position: 'relative' }}
-            role="switch"
-            aria-checked={active}
-          >
-            <span
-              className="absolute top-1 rounded-full bg-white transition-all duration-200"
-              style={{ width: 24, height: 24, left: active ? 28 : 4 }}
-            />
-          </button>
-        </div>
+        <SettingToggle label="Show to kids" checked={active} onToggle={() => setActive((p) => !p)} />
       </div>
     </div>
   );

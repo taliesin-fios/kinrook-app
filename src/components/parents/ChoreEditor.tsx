@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { useSaveAction } from '../../hooks/useSaveAction';
-import { SaveErrorNotice } from './SaveErrorNotice';
+import { FormErrorNotice, SaveErrorNotice } from './SaveErrorNotice';
 import { useFamilyStore } from '../../store/familyStore';
 import { useChoreStore } from '../../store/choreStore';
 import type { Chore, ChoreFrequency } from '../../types';
@@ -76,6 +76,7 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
   const [error, setError] = useState('');
 
   function toggleAssignee(id: string) {
+    setError('');
     setAssigneeIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -152,6 +153,7 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
           style={{ minHeight: 64, backgroundColor: 'var(--th-accent)' }}
         >Save</button>
       </header>
+      <FormErrorNotice message={error} />
       <SaveErrorNotice message={saveError} />
 
       <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
@@ -168,7 +170,7 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
             >
               {choreIcon || '?'}
             </span>
-            <div className="flex-1 flex flex-col gap-2">
+            <div className="flex-1 min-w-0 flex flex-col gap-2">
               <input
                 type="text"
                 value={choreIcon}
@@ -183,7 +185,7 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
                   }
                 }}
                 placeholder="Paste emoji  e.g. 🍽️"
-                className="rounded-2xl px-4 py-3 text-2xl focus:outline-none placeholder:opacity-30 placeholder:text-sm"
+                className="w-full rounded-2xl px-4 py-3 text-2xl focus:outline-none placeholder:opacity-30 placeholder:text-sm"
                 style={{ backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }}
               />
               {choreIcon && (
@@ -230,7 +232,6 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
             className="rounded-2xl px-5 py-4 text-xl focus:outline-none placeholder:opacity-30"
             style={{ minHeight: 72, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }}
           />
-          {error && <p className="text-red-400 text-sm">{error}</p>}
         </div>
 
         {/* Extra job. First, because turning it on removes the scheduling
@@ -239,7 +240,7 @@ export function ChoreEditor({ chore, onSave, onCancel }: ChoreEditorProps) {
           label="🎁 Extra job"
           description="Not scheduled. Kids can pick it up from Extra jobs when they want to earn more."
           checked={bonus}
-          onToggle={() => setBonus((p) => !p)}
+          onToggle={() => { setBonus((p) => !p); setError(''); }}
         />
 
         {bonus && (

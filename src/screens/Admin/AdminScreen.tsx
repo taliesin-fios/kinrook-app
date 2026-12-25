@@ -2039,9 +2039,9 @@ function MemberList({ members, activeChildId, confirmDeleteId, onEdit, onDeleteR
         const pending = confirmDeleteId === m.id;
         return (
           <div key={m.id} className="rounded-2xl overflow-hidden" style={{ backgroundColor: `${m.color}12` }}>
-            <div className="flex items-center gap-4 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-4 px-4 py-3">
               <div className="flex items-center justify-center rounded-xl text-3xl flex-shrink-0" style={{ width: 56, height: 56, backgroundColor: `${m.color}25` }}>{m.icon}</div>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-32">
                 <p className="text-xl font-bold truncate" style={{ color: textColorFor(m.color) }}>
                   {m.name}{activeChildId === m.id && <span className="ml-2 text-sm font-normal" style={{ color: 'var(--th-text-secondary)' }}>(active)</span>}
                 </p>
@@ -2052,17 +2052,21 @@ function MemberList({ members, activeChildId, confirmDeleteId, onEdit, onDeleteR
                   )}
                 </p>
               </div>
-              {onViewAs && (
-                <button
-                  onClick={() => onViewAs(m.id)}
-                  className="flex items-center justify-center rounded-xl text-xl active:opacity-70 flex-shrink-0"
-                  style={{ minWidth: 64, minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-secondary)' }}
-                  aria-label={`View app as ${m.name}`}
-                  title={`Preview as ${m.name}`}
-                >👁</button>
-              )}
-              <button onClick={() => onEdit(m)} className="flex items-center justify-center rounded-xl text-xl active:opacity-70 flex-shrink-0" style={{ minWidth: 64, minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-secondary)' }} aria-label={`Edit ${m.name}`}>✏️</button>
-              <button onClick={() => onDeleteRequest(m.id)} className="flex items-center justify-center rounded-xl text-xl active:bg-red-900/50 flex-shrink-0" style={{ minWidth: 64, minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-muted)' }} aria-label={`Remove ${m.name}`}>🗑️</button>
+              {/* One group, so on a phone the buttons drop below the name together
+                  instead of squeezing it out. */}
+              <div className="flex gap-4 ml-auto">
+                {onViewAs && (
+                  <button
+                    onClick={() => onViewAs(m.id)}
+                    className="flex items-center justify-center rounded-xl text-xl active:opacity-70 flex-shrink-0"
+                    style={{ minWidth: 64, minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-secondary)' }}
+                    aria-label={`View app as ${m.name}`}
+                    title={`Preview as ${m.name}`}
+                  >👁</button>
+                )}
+                <button onClick={() => onEdit(m)} className="flex items-center justify-center rounded-xl text-xl active:opacity-70 flex-shrink-0" style={{ minWidth: 64, minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-secondary)' }} aria-label={`Edit ${m.name}`}>✏️</button>
+                <button onClick={() => onDeleteRequest(m.id)} className="flex items-center justify-center rounded-xl text-xl active:bg-red-900/50 flex-shrink-0" style={{ minWidth: 64, minHeight: 64, backgroundColor: 'var(--th-bg-surface-raised)', color: 'var(--th-text-muted)' }} aria-label={`Remove ${m.name}`}>🗑️</button>
+              </div>
             </div>
             {pending && (
               <div className="flex items-center gap-3 px-4 py-3 bg-red-950/60 border-t border-red-900/40">

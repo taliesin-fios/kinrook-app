@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { useSaveAction } from '../../hooks/useSaveAction';
-import { SaveErrorNotice } from './SaveErrorNotice';
+import { FormErrorNotice, SaveErrorNotice } from './SaveErrorNotice';
 import { IconPicker } from './IconPicker';
 import { SettingToggle } from '../settings';
 import type { Chore, Routine } from '../../types';
@@ -107,6 +107,7 @@ export function RoutineEditor({
           Save
         </button>
       </header>
+      <FormErrorNotice message={error} />
       <SaveErrorNotice message={saveError} />
 
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
@@ -121,7 +122,6 @@ export function RoutineEditor({
             className="rounded-2xl px-5 py-4 text-xl focus:outline-none placeholder:opacity-30"
             style={{ minHeight: 72, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }}
           />
-          {error && <p className="text-red-400 text-sm">{error}</p>}
         </div>
 
         <IconPicker value={icon} onChange={setIcon} />
@@ -140,16 +140,16 @@ export function RoutineEditor({
           onToggle={() => { setTimed((p) => !p); setError(''); }}
         />
         {timed && (
-          <div className="flex gap-3" data-testid="routine-window">
+          <div className="flex flex-wrap gap-3" data-testid="routine-window">
             <label className="flex-1 flex flex-col gap-1 text-base" style={{ color: 'var(--th-text-secondary)' }}>
               Starts
               <input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setError(''); }}
-                className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }} />
+                className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)', colorScheme: 'dark' }} />
             </label>
             <label className="flex-1 flex flex-col gap-1 text-base" style={{ color: 'var(--th-text-secondary)' }}>
               Ends
               <input type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setError(''); }}
-                className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }} />
+                className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)', colorScheme: 'dark' }} />
             </label>
           </div>
         )}

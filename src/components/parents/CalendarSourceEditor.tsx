@@ -15,6 +15,7 @@ import { connectGoogle, googleUnavailableReason, isGoogleConnected as hasGoogleC
 import type { CalendarSource, CalendarSourceType } from '../../types';
 import { generateId } from '../../lib/utils';
 import { validateFeedUrl, normalizeFeedUrl, calendarRelayHost } from '../../lib/calendarProviders/ical';
+import { FormErrorNotice } from './SaveErrorNotice';
 import { useModalDialog } from '../../hooks/useModalDialog';
 
 interface Props {
@@ -146,6 +147,8 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
           <div style={{ minWidth: 64 }} />
         )}
       </header>
+
+      <FormErrorNotice message={error} />
 
       <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
 
@@ -344,9 +347,6 @@ export function CalendarSourceEditor({ source, onSave, onCancel }: Props) {
           </>
         )}
 
-        {error && (
-          <p className="text-red-400 text-base font-medium text-center">{error}</p>
-        )}
       </div>
     </div>
   );

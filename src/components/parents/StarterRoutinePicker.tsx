@@ -160,16 +160,16 @@ export function StarterRoutinePicker({
               </div>
             </fieldset>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <label className="flex-1 flex flex-col gap-1 text-base" style={{ color: 'var(--th-text-secondary)' }}>
                 Starts
                 <input type="time" value={choice.startTime} onChange={(e) => update({ startTime: e.target.value })}
-                  className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }} />
+                  className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)', colorScheme: 'dark' }} />
               </label>
               <label className="flex-1 flex flex-col gap-1 text-base" style={{ color: 'var(--th-text-secondary)' }}>
                 Ends
                 <input type="time" value={choice.endTime} onChange={(e) => update({ endTime: e.target.value })}
-                  className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)' }} />
+                  className="rounded-2xl px-4 text-xl" style={{ minHeight: 64, backgroundColor: 'var(--th-bg-input)', color: 'var(--th-text-primary)', colorScheme: 'dark' }} />
               </label>
             </div>
             <fieldset className="space-y-2">

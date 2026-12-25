@@ -74,7 +74,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
           }}
           onBlur={(e) => { if (e.target.value) handleCustomCommit(e.target.value); }}
           onKeyDown={(e) => { if (e.key === 'Enter') handleCustomCommit(customInput); }}
-          className="flex-1 rounded-xl px-4 py-3 text-2xl focus:outline-none"
+          className="flex-1 min-w-0 rounded-xl px-4 py-3 text-2xl focus:outline-none"
           style={{
             minHeight: 56,
             backgroundColor: 'var(--th-bg-input)',
