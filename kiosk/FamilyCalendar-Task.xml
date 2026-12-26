@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  Windows Task Scheduler XML — KinRook Kiosk Launcher
+  Imports via: schtasks /Create /XML "FamilyCalendar-Task.xml" /TN "KinRook Kiosk"
+
+  This task runs start-kiosk.bat at user login (after a 10-second delay to let
+  the Vite dev server task start first).
+
+  IMPORTANT: Update <UserId> to the actual Windows username before importing.
+  IMPORTANT: Ensure the Vite dev server task (KinRook Dev Server) runs first.
+-->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Launches Microsoft Edge in kiosk mode for KinRook family calendar.</Description>
+    <Author>KinRook Setup</Author>
+  </RegistrationInfo>
+
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <!-- 10-second delay so the dev server task can start first -->
+      <Delay>PT10S</Delay>
+    </LogonTrigger>
+  </Triggers>
+
+  <Principals>
+    <Principal id="Author">
+      <!-- CHANGE THIS to the actual Windows username, e.g. DESKTOP-ABC\KioskUser -->
+      <UserId>CHANGE_ME\KioskUser</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+
+  <Actions Context="Author">
+    <Exec>
+      <!-- CHANGE THIS path to match where the repo is checked out -->
+      <Command>C:\KinRook\kiosk\start-kiosk.bat</Command>
+      <WorkingDirectory>C:\KinRook\kiosk</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

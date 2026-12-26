@@ -1,0 +1,46 @@
+name = "kinrook-google-auth"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+
+# No *.workers.dev URL - put it on a route you control, next to the app.
+workers_dev = false
+
+# Off, and keep Logpush off for this route too. This Worker handles OAuth
+# codes and refresh tokens; see "WHAT THIS MUST NEVER DO" in src/index.ts.
+[observability]
+enabled = false
+
+[vars]
+# Origins allowed to call the broker, comma-separated. For KinRook:
+#   - your web app's origin, e.g. https://kinrook.example.com
+#   - http://localhost:4173     (the Windows desktop app)
+#   - https://localhost         (the Android app)
+#   - capacitor://localhost     (the iOS app)
+# Empty allows any origin, which lets a stranger's page drive the broker with
+# a visitor's browser - fill this in before real use.
+ALLOWED_ORIGINS = "https://kinrook.pages.dev,http://localhost:4173,https://localhost,capacitor://localhost"
+
+# Redirect URIs the web build may use, comma-separated, exactly as registered
+# on the Web client in Google Cloud Console, e.g. https://kinrook.example.com
+# Empty allows any https URI (Google still enforces its own registered list).
+ALLOWED_REDIRECT_URIS = "https://kinrook.pages.dev"
+
+# Public client IDs - not secrets, safe to keep here.
+GOOGLE_WEB_CLIENT_ID = ""
+GOOGLE_DESKTOP_CLIENT_ID = ""
+
+# Secrets - set these with wrangler, never in this file:
+#   npx wrangler secret put GOOGLE_WEB_CLIENT_SECRET     --config workers/google-auth/wrangler.toml
+#   npx wrangler secret put GOOGLE_DESKTOP_CLIENT_SECRET --config workers/google-auth/wrangler.toml
+#   npx wrangler secret put TOKEN_SEAL_KEY               --config workers/google-auth/wrangler.toml
+#   npx wrangler secret put RATE_LIMIT_SALT              --config workers/google-auth/wrangler.toml
+# See README.md for how to generate TOKEN_SEAL_KEY. Changing it later
+# disconnects every family's Google Calendar (their sealed tokens stop
+# opening), so generate it once and keep it.
+
+# Optional rate limiting - same as the iCal relay; see its README.
+# [[unsafe.bindings]]
+# name = "RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1002"
+# simple = { limit = 30, period = 60 }
